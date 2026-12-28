@@ -5,3 +5,4 @@ enclosure/.venv/
 __pycache__/
 sdkconfig
 enclosure/out/
+backup/

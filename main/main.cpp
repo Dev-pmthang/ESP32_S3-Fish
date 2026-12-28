@@ -2,8 +2,9 @@
 //  CYBER AQUARIUM  -  ESP-IDF
 //  ESP32-S3 + ST7789 1.54" 240x240 SPI (esp_lcd + DMA)
 //
-//  Nút BOOT (GPIO0):  nhấn ngắn  -> cho cá ăn
-//                     giữ > 0.8s -> bật/tắt HUD
+//  Hai cảnh: sứa biển (mặc định) và bể cá cyber.
+//  Nút BOOT (GPIO0):  nhấn ngắn  -> chạm vào sứa (co mạnh, loé sáng) / cho cá ăn
+//                     giữ > 0.8s -> đổi cảnh
 // ============================================================
 #include <stdio.h>
 #include <string.h>
@@ -11,12 +12,14 @@
 #include "board_config.h"
 #include "display.h"
 #include "gfx.h"
+#include "jellyfish.hpp"
 
 #include "driver/gpio.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
 #include "freertos/task.h"
 
 static const char* TAG = "aquarium";
@@ -28,7 +31,10 @@ static int       s_nfb   = 0;
 static int       s_cur   = 0;
 
 static Gfx            s_gfx(LCD_H_RES, LCD_V_RES);
-static aqua::Aquarium s_tank(s_gfx);
+static aqua::Aquarium   s_tank(s_gfx);
+static jelly::Jellyfish s_jelly(s_gfx);
+
+static SemaphoreHandle_t s_go = nullptr, s_done = nullptr;
 
 static inline uint32_t millis() { return (uint32_t)(esp_timer_get_time() / 1000); }
 
@@ -91,31 +97,56 @@ static void bootSplash() {
   vTaskDelay(pdMS_TO_TICKS(700));
 }
 
+// Nhân 0: vẽ các hàng chẵn của cảnh sứa song song với render_task (nhân 1)
+static void worker_task(void*) {
+  for (;;) {
+    xSemaphoreTake(s_go, portMAX_DELAY);
+    s_jelly.draw(0);
+    xSemaphoreGive(s_done);
+  }
+}
+
 static void render_task(void*) {
   bootSplash();
   s_tank.begin();
+  s_jelly.begin();
+  int scene = SCENE_DEFAULT;
 
   uint32_t last = millis(), fpsT = last;
   int frames = 0;
+  int64_t lastUs = esp_timer_get_time(), nextUs = lastUs, drawUs = 0;
+  uint32_t logT = last;
+  int logFrames = 0;
   bool prev = true, longFired = false;
   uint32_t pressAt = 0;
 
   for (;;) {
     uint32_t now = millis();
-    float dt = (now - last) * 0.001f;
+    int64_t nowUs = esp_timer_get_time();
+    float dt = (nowUs - lastUs) * 1e-6f;
     if (dt > 0.05f) dt = 0.05f;
+    lastUs = nowUs;
     last = now;
 
-    // ---- Nút bấm: ngắn = cho ăn, giữ = bật/tắt HUD
+    // ---- Nút bấm: ngắn = chạm sứa / cho cá ăn, giữ = đổi cảnh
     bool btn = gpio_get_level((gpio_num_t)PIN_BTN_FEED);
     if (!btn && prev) { pressAt = now; longFired = false; }
-    if (!btn && !longFired && now - pressAt > 800) { s_tank.toggleHud(); longFired = true; }
-    if (btn && !prev && !longFired && now - pressAt > 30) s_tank.feed(now);
+    if (!btn && !longFired && now - pressAt > 800) { scene ^= 1; longFired = true; }
+    if (btn && !prev && !longFired && now - pressAt > 30) {
+      if (scene == 1) s_jelly.poke(); else s_tank.feed(now);
+    }
     prev = btn;
 
-    s_tank.update(dt, now);
+    int64_t t0 = esp_timer_get_time();
+    if (scene == 1) s_jelly.update(dt); else s_tank.update(dt, now);
     beginFrame();
-    s_tank.draw(now);
+    if (scene == 1) {
+      // Hai nhân cùng vẽ một khung: nhân 0 vẽ hàng chẵn, nhân 1 vẽ hàng lẻ
+      xSemaphoreGive(s_go);
+      s_jelly.draw(1);
+      xSemaphoreTake(s_done, portMAX_DELAY);
+    } else s_tank.draw(now);
+    drawUs += esp_timer_get_time() - t0;
     endFrame();
 
     ++frames;
@@ -124,7 +155,17 @@ static void render_task(void*) {
       frames = 0;
       fpsT = now;
     }
-    vTaskDelay(1);   // nhường CPU cho IDLE task (watchdog)
+    if (++logFrames, now - logT >= 5000) {
+      ESP_LOGI(TAG, "canh %d: %.1f FPS, tinh+ve %.2f ms/khung", scene, logFrames * 1000.0f / (now - logT),
+               drawUs / 1000.0f / logFrames);
+      logFrames = 0; drawUs = 0; logT = now;
+    }
+
+    // Giữ nhịp 60 khung/giây (panel cũng quét 60 Hz)
+    nextUs += 1000000 / TARGET_FPS;
+    int64_t slack = nextUs - esp_timer_get_time();
+    if (slack < -20000) { nextUs = esp_timer_get_time(); slack = 0; }
+    vTaskDelay(slack > 1000 ? pdMS_TO_TICKS(slack / 1000) : 1);   // luôn nhường CPU cho IDLE (watchdog)
   }
 }
 
@@ -151,5 +192,8 @@ extern "C" void app_main(void) {
   ESP_ERROR_CHECK(display::init());
   display::setBrightness(0);
 
+  s_go   = xSemaphoreCreateBinary();
+  s_done = xSemaphoreCreateBinary();
+  xTaskCreatePinnedToCore(worker_task, "render0", 8192, nullptr, 5, nullptr, 0);
   xTaskCreatePinnedToCore(render_task, "render", 8192, nullptr, 5, nullptr, 1);
 }

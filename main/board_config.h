@@ -26,8 +26,12 @@
 #define LCD_H_RES     240
 #define LCD_V_RES     240
 
-// Tần số SPI. 40MHz chạy ổn với hầu hết module, có thể thử 80MHz.
-#define TFT_SPI_FREQ_HZ   (40 * 1000 * 1000)
+// Tần số SPI. Cần 80MHz để gửi kịp 60 khung/giây (40MHz chỉ gửi được tối đa ~43 khung/giây).
+// Nếu hình bị nhiễu, sai màu thì hạ về 40MHz và rút ngắn dây SCL/SDA.
+#define TFT_SPI_FREQ_HZ   (80 * 1000 * 1000)
+
+#define TARGET_FPS      60
+#define SCENE_DEFAULT   1      // 1 = sứa biển, 0 = bể cá cyber
 
 // Module 1.54" không có chân CS thường phải dùng SPI mode 3.
 #if PIN_TFT_CS < 0

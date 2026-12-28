@@ -75,3 +75,30 @@ Thư mục `enclosure/solidcraft/` chứa thiết kế vỏ hộp cho màn hình
 **Chưa kiểm chứng trên linh kiện thật.** Các số sau là ước lượng, cần đo lại trước khi in: vị trí và đường kính 4 lỗ góc PCB màn hình, vị trí và độ dày kính, đường kính ngoài trụ đồng, độ nhô cổng USB-C khỏi mép board.
 
 `enclosure/enclosure.py` là bản nháp đầu bằng build123d, đã cũ so với bản SolidCraft.
+
+## Cảnh sứa biển (mặc định)
+
+`main/jellyfish.cpp` vẽ một con sứa phát quang trên nền đen, 60 khung/giây:
+
+- Chuông sứa tô từng điểm ảnh (khử răng cưa, dither), co bóp theo nhịp co nhanh – thả chậm, vành chuông co trễ hơn đỉnh.
+- 14 xúc tu và 4 tay miệng là chuỗi mềm mô phỏng lực cản nước, trôi theo thân.
+- Hai nhân CPU cùng vẽ một khung: nhân 0 vẽ hàng chẵn, nhân 1 vẽ hàng lẻ.
+- SPI chạy 80 MHz (`TFT_SPI_FREQ_HZ`); ở 40 MHz màn hình chỉ nhận được tối đa khoảng 43 khung/giây.
+
+Nút BOOT: nhấn ngắn để chạm vào sứa (co mạnh, loé sáng), giữ hơn 0,8 giây để đổi sang cảnh bể cá.
+
+Tuỳ chỉnh trong `main/jellyfish.cpp`: `R0`, `H0` (cỡ sứa), `OCEAN_BG` (`true` để bật nền xanh đại dương, tia nắng và tuyết biển). Cảnh khởi động chọn bằng `SCENE_DEFAULT` trong `main/board_config.h`.
+
+## Các bản firmware build sẵn
+
+Mỗi phiên bản có một tag git (mã nguồn) và một file gộp trong `firmware/` (bootloader + bảng phân vùng + chương trình), nạp thẳng ở địa chỉ 0x0, không cần build:
+
+```
+python -m esptool --chip esp32s3 -p COM28 -b 460800 write_flash 0x0 firmware/<tên-bản>.bin
+```
+
+| Bản | Nội dung |
+|---|---|
+| `jellyfish-v1` | Sứa biển neon trên nền đen, 60 khung/giây, SPI 80 MHz (giữ nút BOOT để đổi sang bể cá) |
+
+Cấu hình chân trong `main/board_config.h` nằm sẵn trong file `.bin`; đổi dây nối thì phải build lại từ tag tương ứng.
