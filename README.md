@@ -103,5 +103,6 @@ python -m esptool --chip esp32s3 -p COM28 -b 460800 write_flash 0x0 firmware/<t�
 | `jellyfish-v1` | Sứa biển neon trên nền đen, 60 khung/giây, SPI 80 MHz (giữ nút BOOT để đổi sang bể cá) |
 | `jellyfish-v2` | Như `jellyfish-v1`, tay miệng ở giữa thân uốn lượn, xoắn và xoè/khép theo nhịp co |
 | `solar-v1` | Hệ mặt trời: Mặt Trời + 8 hành tinh quay 3D, vành đai Sao Thổ, Mặt Trăng, tiểu hành tinh, sao chổi; 60 khung/giây. Bốn cảnh trong một bản (giữ nút BOOT để đổi vòng: bể cá → sứa → cá đuối manta → hệ mặt trời; nhấn ngắn ở hệ mặt trời để tua nhanh) |
+| `zodiac-v1` | 12 cung hoàng đạo kiểu đèn neon: linh vật tự vẽ (phong cách chòm sao neon), tên cung chữ hoa kiểu La Mã, ký hiệu và ngày tháng; mỗi cung 8 giây, nhấn ngắn nút BOOT để sang cung kế. Năm cảnh trong một bản (giữ nút BOOT để đổi vòng). Hình và chữ dựng bằng `tools/make_zodiac_art.py` thành `main/zodiac_art.bin` |
 
 Cấu hình chân trong `main/board_config.h` nằm sẵn trong file `.bin`; đổi dây nối thì phải build lại từ tag tương ứng.
