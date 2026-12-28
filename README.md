@@ -130,7 +130,7 @@ Hiệu ứng neon: linh vật, tên, ngày lần lượt bật chập chờn r�
 | Xử Nữ | 23/8 – 22/9 | thiếu nữ tóc dài, vương miện sao, bông lúa |
 | Thiên Bình | 23/9 – 23/10 | cái cân hai đĩa |
 | Bọ Cạp | 24/10 – 22/11 | bọ cạp đuôi cong có ngòi |
-| Nhân Mã | 23/11 – 21/12 | nhân mã giương cung |
+| Nhân Mã | 23/11 – 21/12 | nhân mã chồm hai chân trước, kéo căng cung |
 | Ma Kết | 22/12 – 19/1 | đầu dê núi, sừng dài, có râu |
 | Bảo Bình | 20/1 – 18/2 | bình hai quai rót nước xuống sóng |
 | Song Ngư | 19/2 – 20/3 | hai cá chép đuổi nhau quanh ngôi sao |
