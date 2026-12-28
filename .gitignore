@@ -1,0 +1,7 @@
+build/
+sdkconfig.old
+managed_components/
+enclosure/.venv/
+__pycache__/
+sdkconfig
+enclosure/out/
