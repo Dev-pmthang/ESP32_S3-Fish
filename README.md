@@ -124,7 +124,7 @@ Hiệu ứng neon: linh vật, tên, ngày lần lượt bật chập chờn r�
 |---|---|---|
 | Bạch Dương | 21/3 – 19/4 | đầu cừu đực, sừng xoắn ốc có vân |
 | Kim Ngưu | 20/4 – 20/5 | đầu bò đực, sừng cong, khuyên mũi |
-| Song Tử | 21/5 – 21/6 | hai anh em mặc áo choàng La Mã nắm tay |
+| Song Tử | 21/5 – 21/6 | hai anh em song sinh nhìn nghiêng quay mặt vào nhau, khoác áo choàng La Mã |
 | Cự Giải | 22/6 – 22/7 | cua nhìn từ trên |
 | Sư Tử | 23/7 – 22/8 | đầu sư tử, bờm hai lớp tia |
 | Xử Nữ | 23/8 – 22/9 | thiếu nữ tóc dài, vương miện sao, bông lúa |
