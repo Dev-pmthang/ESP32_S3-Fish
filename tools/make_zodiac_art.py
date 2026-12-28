@@ -1,10 +1,11 @@
 """Tạo main/zodiac_art.bin cho cảnh 12 cung hoàng đạo.
 
-Mỗi cung gồm 3 ảnh cường độ sáng 8 bit (0 = tắt, ~1..150 = quầng sáng, 255 = lõi ống neon):
+Mỗi cung gồm 3 ảnh cường độ sáng 8 bit (0 = tắt, ~1..150 = quầng sáng / mảng sáng mờ, 255 = lõi ống neon):
   linh vật MWxMH, tên cung NWxNH, dòng "ký hiệu + khoảng ngày" DWxDH.
 
-Linh vật là hình tự vẽ (không dùng hình có sẵn): mỗi con là vài nét ống neon uốn cong trong khung 100x100,
-đầu mỗi nét hở có một "ngôi sao" - phong cách chòm sao neon. Sửa hình ở các hàm aries() .. pisces() bên dưới.
+Linh vật là hình tự vẽ (không dùng hình có sẵn), kiểu huy hiệu neon: mảng thân sáng mờ viền ống neon dày,
+chi tiết bằng nét mảnh (vân sừng, lông, vảy, nếp áo), ôm phía dưới là vòng nguyệt quế.
+Sửa hình ở các hàm aries() .. pisces() (khung 0..100, y hướng xuống; hình vẽ sau đè lên hình vẽ trước).
 Chữ: Palatino Linotype (phông có sẵn của Windows) viết hoa, giãn chữ kiểu chữ khắc La Mã; ký hiệu cung: Segoe UI Symbol.
 
 Cần: pip install pillow
@@ -18,8 +19,9 @@ NW, NH = 208, 36
 DW, DH = 208, 24
 FONTS = r"C:\Windows\Fonts"
 SS = 6                      # vẽ lớn gấp 6 rồi thu nhỏ cho mịn
-SCALE = 1.12                # 100 đơn vị hình -> 112 điểm ảnh
-STROKE = 2.3                # bề dày ống neon (đơn vị hình)
+SCALE = 1.20                # 100 đơn vị hình -> 120 điểm ảnh
+MAIN, THIN = 1.9, 0.95      # bề dày ống neon chính và nét chi tiết (đơn vị hình)
+FILL = 62                   # độ sáng của mảng thân
 
 # (tên, ngày, ký hiệu, màu neon linh vật, màu neon tên)
 SIGNS = [
@@ -37,27 +39,34 @@ SIGNS = [
     ("Song Ngư",   "19/2 - 20/3",   "\u2653", (140, 110, 255), (60, 230, 255)),
 ]
 
-# ---------------------------------------------------------------- công cụ vẽ nét
-def S(*p):  return ("S", list(p), False)      # đường cong trơn qua các điểm
-def SC(*p): return ("S", list(p), True)       # đường cong trơn khép kín
-def L(*p):  return ("L", list(p), False)      # đường gấp khúc
-def LC(*p): return ("L", list(p), True)       # đa giác
-def O(cx, cy, r): return ("O", [(cx, cy)], r) # vòng tròn
-def D(x, y): return ("D", [(x, y)], None)     # ngôi sao (chấm sáng)
+# ---------------------------------------------------------------- công cụ vẽ
+# Một nét = (kiểu, điểm, khép kín, bề dày, tô mảng). Kiểu: "S" cong trơn, "L" gấp khúc, "D" chấm sáng.
+def S(*p):  return ("S", list(p), False, MAIN, False)     # nét chính cong trơn
+def L(*p):  return ("L", list(p), False, MAIN, False)     # nét chính gấp khúc
+def F(*p):  return ("S", list(p), True, MAIN, True)       # mảng cong khép kín có viền
+def FL(*p): return ("L", list(p), True, MAIN, True)       # mảng đa giác có viền
+def T(*p):  return ("S", list(p), False, THIN, False)     # nét chi tiết cong
+def TL(*p): return ("L", list(p), False, THIN, False)     # nét chi tiết gấp khúc
+def TC(*p): return ("S", list(p), True, THIN, False)      # nét chi tiết khép kín
+def D(x, y): return ("D", [(x, y)], False, MAIN, False)   # ngôi sao
+def d(x, y): return ("D", [(x, y)], False, THIN, False)   # chấm nhỏ
+
+def circle(cx, cy, r, n=32): return [(cx + r * math.cos(i * 2 * math.pi / n), cy + r * math.sin(i * 2 * math.pi / n)) for i in range(n)]
+def O(cx, cy, r):  return ("L", circle(cx, cy, r), True, MAIN, True)
+def OT(cx, cy, r): return ("L", circle(cx, cy, r, 20), True, THIN, False)
 
 def mirror(strokes, cx=50):
     """Thêm bản đối xứng qua trục dọc x = cx."""
-    return strokes + [(k, [(2 * cx - x, y) for x, y in p], c) for k, p, c in strokes]
+    return strokes + [(k, [(2 * cx - x, y) for x, y in p], c, w, f) for k, p, c, w, f in strokes]
 
 def place(strokes, ox, oy, deg=0, sc=1.0):
-    """Xoay quanh gốc toạ độ rồi dời tới (ox, oy)."""
+    """Xoay quanh gốc toạ độ, phóng, rồi dời tới (ox, oy)."""
     a = math.radians(deg); ca, sa = math.cos(a), math.sin(a)
-    return [(k, [(ox + sc * (x * ca - y * sa), oy + sc * (x * sa + y * ca)) for x, y in p], c * sc if k == "O" else c)
-            for k, p, c in strokes]
+    return [(k, [(ox + sc * (x * ca - y * sa), oy + sc * (x * sa + y * ca)) for x, y in p], c, w, f) for k, p, c, w, f in strokes]
 
 def catmull(pts, closed, n=14):
     m = len(pts)
-    if m < 3: return pts
+    if m < 3: return list(pts)
     out = []
     for i in range(m if closed else m - 1):
         p0 = pts[(i - 1) % m] if closed or i > 0 else pts[0]
@@ -70,100 +79,231 @@ def catmull(pts, closed, n=14):
     out.append(pts[0] if closed else pts[-1])
     return out
 
-# ---------------------------------------------------------------- 12 linh vật (khung 0..100, y hướng xuống)
-def aries():        # đầu cừu đực nhìn thẳng, hai sừng cuộn xoắn ốc
-    half = [S((43, 35), (31, 22), (16, 22), (7, 36), (10, 54), (23, 62), (33, 55), (32, 43), (24, 40), (20, 47)),
-            S((35, 57), (27, 62), (30, 68)),                       # tai
-            L((40, 52), (46, 55))]                                  # mắt
-    return mirror(half) + [SC((50, 90), (40, 74), (36, 54), (41, 38), (50, 33), (59, 38), (64, 54), (60, 74)),
-                           L((45, 78), (50, 83), (55, 78)), L((50, 83), (50, 87))]
+def ribbon(pts, w0, w1, ridges=0, smooth=True):
+    """Dải thuôn dần chạy theo đường tâm (sừng, đuôi, chân, dòng nước...), có thể thêm các vân ngang."""
+    if smooth: cl = catmull(pts, False, 16)
+    else:
+        cl = []
+        for a, b in zip(pts, pts[1:]): cl += [(a[0] + (b[0] - a[0]) * k / 6, a[1] + (b[1] - a[1]) * k / 6) for k in range(6)]
+        cl.append(pts[-1])
+    seg = [math.dist(a, b) for a, b in zip(cl, cl[1:])]
+    total = sum(seg) or 1.0
+    left, right, at, acc = [], [], [], 0.0
+    for i, p in enumerate(cl):
+        a, b = cl[max(i - 1, 0)], cl[min(i + 1, len(cl) - 1)]
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        n = math.hypot(dx, dy) or 1.0
+        s = acc / total
+        w = (w0 + (w1 - w0) * s) / 2
+        left.append((p[0] - dy / n * w, p[1] + dx / n * w)); right.append((p[0] + dy / n * w, p[1] - dx / n * w)); at.append(s)
+        if i < len(seg): acc += seg[i]
+    out = [("L", left + right[::-1], True, MAIN, True)]
+    for r in range(1, ridges + 1):
+        i = min(range(len(at)), key=lambda j: abs(at[j] - r / (ridges + 1)))
+        out.append(("L", [left[i], right[i]], False, THIN, False))
+    return out
 
-def taurus():       # đầu bò đực: sừng lưỡi liềm rộng, khuyên mũi
-    half = [SC((37, 33), (24, 31), (13, 21), (11, 6), (4, 22), (13, 37), (32, 43)),
-            S((31, 46), (19, 46), (13, 53), (23, 56), (31, 52)),   # tai
-            L((38, 55), (45, 58)), D(45, 77)]
-    return mirror(half) + [SC((50, 34), (33, 40), (30, 58), (38, 78), (50, 86), (62, 78), (70, 58), (67, 40)),
-                           S((44, 85), (43, 92), (50, 96), (57, 92), (56, 85))]
+def spiral(cx, cy, r0, r1, a0, sweep, n=40):
+    """Đường xoắn ốc: bán kính r0 -> r1, góc bắt đầu a0, quay thêm sweep độ."""
+    return [(cx + (r0 + (r1 - r0) * i / n) * math.cos(math.radians(a0 + sweep * i / n)),
+             cy + (r0 + (r1 - r0) * i / n) * math.sin(math.radians(a0 + sweep * i / n))) for i in range(n + 1)]
 
-def gemini():       # hai anh em song sinh nắm tay, giữa là một ngôi sao
-    half = [O(31, 20, 9),
-            L((21, 37), (42, 37), (45, 90), (14, 90), (21, 37)),   # áo choàng
-            L((18, 62), (44, 62)),                                  # thắt lưng
-            S((21, 40), (11, 32), (8, 18)),                         # tay ngoài giơ lên
-            S((42, 41), (47, 47), (50, 50))]                        # tay trong nắm nhau
-    return mirror(half) + [D(50, 50), D(50, 8)]
+def eye(cx, cy, w, h, deg=0, pupil=True):
+    """Mắt hình hạnh nhân."""
+    out = place([TC((-w / 2, 0), (0, -h / 2), (w / 2, 0), (0, h / 2))], cx, cy, deg)
+    return out + ([d(cx, cy)] if pupil else [])
 
-def cancer():       # cua nhìn từ trên: mai tròn, hai càng lớn, sáu chân
-    half = [S((31, 49), (20, 42), (15, 31)),
-            SC((16, 32), (6, 26), (5, 11), (16, 5), (14, 16), (23, 11), (25, 24)),
-            L((26, 60), (13, 58), (6, 66)), L((28, 67), (15, 71), (10, 81)), L((34, 73), (25, 82), (23, 92)),
-            L((44, 45), (43, 37)), D(43, 35)]
-    return mirror(half) + [SC((50, 44), (69, 48), (76, 60), (66, 72), (50, 76), (34, 72), (24, 60), (31, 48)),
-                           S((42, 62), (50, 66), (58, 62))]
+def star(cx, cy, r):
+    """Ngôi sao bốn cánh."""
+    pts = []
+    for i in range(8):
+        a = i * math.pi / 4 - math.pi / 2
+        rr = r if i % 2 == 0 else r * 0.32
+        pts.append((cx + rr * math.cos(a), cy + rr * math.sin(a)))
+    return [("L", pts, True, THIN, True)]
 
-def leo():          # đầu sư tử nhìn thẳng, bờm toả tia như mặt trời
-    mane = []
-    for i in range(16):
-        a = math.radians(-90 + i * 22.5)
-        r = 46 if i % 2 == 0 else 35
-        mane.append((50 + r * math.cos(a), 51 + r * math.sin(a)))
-    half = [L((39, 47), (46, 50)), S((38, 34), (33, 28), (40, 29))]
-    return mirror(half) + [LC(*mane), SC((50, 80), (37, 70), (32, 51), (38, 35), (50, 31), (62, 35), (68, 51), (63, 70)),
-                           LC((45, 61), (55, 61), (50, 67)), S((50, 67), (50, 72), (44, 75)), S((50, 72), (56, 75))]
+def laurel():
+    """Vòng nguyệt quế ôm nửa dưới huy hiệu."""
+    half = []
+    stem = [(50 + 47 * math.cos(math.radians(a)), 50 + 47 * math.sin(math.radians(a))) for a in range(98, 181, 4)]
+    half.append(("S", stem, False, THIN, False))
+    for a in range(103, 182, 13):
+        r = math.radians(a)
+        bx, by = 50 + 47 * math.cos(r), 50 + 47 * math.sin(r)
+        for side in (-1, 1):                                        # mỗi mắt cành hai lá xoè hai bên
+            leaf = [TC((0, 0), (3.5, -2.3 * side), (9.5, -1.6 * side), (5.0, 1.0 * side))]
+            half += place(leaf, bx, by, a + 90 + 30 * side)
+    return mirror(half) + [d(50, 97.5)]
 
-def virgo():        # thiếu nữ: tóc dài buông, mắt nhắm, đội sao
-    half = [S((50, 13), (31, 16), (23, 38), (25, 62), (13, 88)),   # tóc ngoài
-            S((37, 30), (33, 50), (35, 66)),                        # tóc trong
-            S((41, 37), (44, 39), (47, 37)),                        # mắt nhắm
-            S((50, 69), (38, 72), (30, 90))]                        # vai
-    return mirror(half) + [SC((50, 19), (61, 25), (63, 41), (50, 56), (37, 41), (39, 25)),
-                           S((46, 47), (50, 49), (54, 47)), L((45, 56), (45, 66)), L((55, 56), (55, 66)),
-                           D(50, 5), D(38, 9), D(62, 9)]
+# ---------------------------------------------------------------- 12 linh vật
+def aries():        # đầu cừu đực nhìn thẳng, hai sừng lớn cuộn xoắn ốc có vân
+    half = [F((37, 57), (27, 58), (20, 66), (30, 69))]                                          # tai
+    out = mirror(half)
+    out += [F((50, 94), (41, 82), (36, 62), (40, 44), (50, 38), (60, 44), (64, 62), (59, 82))]  # mặt
+    out += mirror(ribbon(spiral(24, 45, 22, 5, -30, -520), 8.5, 2.2, ridges=13))
+    out += mirror(eye(42.5, 59, 8, 4.2, 14) + [T((38, 54), (43, 51.5), (48, 55)),               # mắt, mày
+                                              T((40, 68), (42, 76), (46, 82)),                  # gò má
+                                              T((41, 48.5), (44, 45.5), (47, 48.5))])           # lông trán
+    out += [T((47, 48.5), (50, 45.5), (53, 48.5)), T((44, 44), (47, 41), (50, 44)), T((50, 44), (53, 41), (56, 44)),
+            FL((46.5, 84), (53.5, 84), (50, 88.5)), TL((50, 88.5), (50, 92)), T((46, 91), (50, 93), (54, 91))]
+    return out
 
-def libra():        # cái cân
-    half = [L((16, 30), (5, 58)), L((16, 30), (27, 58)), L((3, 58), (29, 58)), S((3, 58), (8, 69), (16, 72), (24, 69), (29, 58))]
-    return mirror(half) + [L((16, 30), (84, 30)), L((50, 19), (50, 84)), O(50, 14, 4.5),
-                           S((33, 90), (42, 85), (50, 83), (58, 85), (67, 90)), L((29, 90), (71, 90))]
+def taurus():       # đầu bò đực: sừng cong vút có vân, tai, mõm, khuyên mũi
+    out = mirror([F((31, 46), (19, 43), (10, 50), (20, 57), (31, 54)), T((28, 50), (19, 49), (14, 51))])
+    out += mirror(ribbon([(35, 38), (22, 37), (11, 27), (9, 7)], 11, 1.2, ridges=6))
+    out += [F((50, 34), (34, 39), (30, 56), (36, 74), (44, 87), (50, 90), (56, 87), (64, 74), (70, 56), (66, 39)),
+            F((50, 69), (40, 72), (37, 81), (43, 89), (50, 91), (57, 89), (63, 81), (60, 72))]                  # mõm
+    out += mirror(eye(40, 56, 8.5, 4.6, 12) + [T((34, 50.5), (40, 49), (46, 53)), TC((42, 80), (44.5, 78), (47, 80.5), (44.5, 82.5)),
+                                              T((35, 62), (37, 68), (41, 71))])
+    out += [T((50, 39), (46.5, 43), (50, 47.5), (53.5, 43.5), (51, 41.5)), TL((50, 47.5), (50, 60)),            # xoáy lông trán
+            T((45, 62), (50, 60), (55, 62)), S((45, 89), (43, 96), (50, 100), (57, 96), (55, 89))]
+    return out
 
-def scorpio():      # bọ cạp nhìn từ trên: đuôi cong vút có ngòi
-    return [SC((47, 54), (58, 60), (59, 74), (49, 84), (40, 75), (40, 62)),
-            S((57, 58), (71, 52), (83, 39), (84, 23), (74, 12), (63, 15)), L((66, 9), (57, 16), (67, 21)),
-            D(70, 52), D(82, 40), D(84, 24), D(75, 12),
-            S((41, 60), (27, 53), (21, 41)), SC((21, 41), (11, 37), (8, 23), (16, 16), (16, 27), (24, 22), (27, 35)),
-            S((46, 56), (41, 44), (45, 34)), SC((45, 34), (37, 28), (38, 14), (47, 10), (45, 20), (53, 18), (53, 30)),
-            L((40, 68), (26, 70), (20, 80)), L((42, 77), (30, 83), (26, 93)), L((56, 80), (64, 88), (62, 97)), L((60, 72), (72, 77), (76, 87))]
+def gemini():       # hai anh em song sinh mặc áo choàng La Mã, nắm tay, cùng nâng ngôi sao
+    half = [S((24, 37), (14, 31), (10, 18)),                                                    # tay ngoài giơ cao
+            F((24, 34), (32, 31), (41, 34), (44, 60), (47, 91), (15, 91), (20, 60)),             # áo choàng
+            O(32, 21, 8),
+            T((24.5, 19), (27, 13.5), (33, 12), (39, 15), (40, 20)),                             # tóc
+            T((27, 22), (29.5, 23.5), (32, 22)), T((33.5, 22), (36, 23.5), (38, 22)), T((30, 26), (33, 27.5), (36, 26)),
+            TL((25, 38), (43, 57)), T((20, 60), (32, 63.5), (44, 60)),                           # dải vắt vai, thắt lưng
+            T((27, 64), (27, 78), (23, 90)), T((33, 65), (34, 78), (33, 90)), T((39, 64), (40, 78), (41, 90)),   # nếp áo
+            T((27, 36), (29, 48), (25, 59)), d(10, 14)]
+    return mirror(half) + [S((41, 38), (46, 45), (50, 49), (54, 45), (59, 38))] + star(50, 9, 7) + [d(50, 55)]
 
-def sagittarius():  # nhân mã giương cung (quay mặt sang trái)
-    return [SC((34, 54), (52, 50), (68, 53), (75, 63), (70, 73), (52, 75), (36, 73), (29, 64)),       # thân ngựa
-            L((36, 72), (30, 82), (33, 93)), L((44, 74), (46, 84), (42, 93)),                           # chân trước
-            L((64, 74), (60, 84), (64, 94)), L((72, 70), (78, 80), (76, 93)),                           # chân sau
-            S((75, 60), (86, 58), (92, 70), (88, 84)),                                                  # đuôi
-            S((33, 56), (33, 44), (36, 33)), S((45, 52), (46, 42), (44, 33)), L((36, 33), (44, 33)),    # thân người
-            O(40, 23, 7),
-            S((22, 9), (9, 33), (22, 57)), L((22, 9), (22, 57)),                                        # cung và dây
-            L((2, 33), (42, 35)), L((9, 27), (2, 33), (9, 39))]                                         # mũi tên
+def cancer():       # cua nhìn từ trên: mai có vân, hai càng lớn, sáu chân có đốt
+    half = ribbon([(27, 60), (14, 57), (6, 66)], 4, 1.2, smooth=False) + ribbon([(28, 67), (15, 71), (9, 82)], 4, 1.2, smooth=False) + \
+           ribbon([(34, 73), (25, 82), (23, 94)], 4, 1.2, smooth=False) + ribbon([(32, 50), (21, 43), (17, 31)], 6, 4.5, ridges=1) + \
+           [F((17, 33), (7, 27), (5, 12), (15, 4), (13.5, 16), (23, 10), (26, 24)),             # càng
+            T((12, 24), (11, 15), (14, 9)), TL((44, 45), (43, 37)), d(43, 35), d(43, 33.6)]
+    out = mirror(half)
+    out += [F((50, 43), (69, 47), (77, 60), (67, 72), (50, 76), (33, 72), (23, 60), (31, 47)),
+            T((33, 55), (50, 50), (67, 55)), T((36, 63), (50, 59), (64, 63)), T((42, 70), (50, 67.5), (58, 70)),
+            TL((50, 50), (50, 67.5)), d(30, 60), d(70, 60), d(40, 47.5), d(60, 47.5), d(50, 46)]
+    return out
 
-def capricorn():    # đầu dê núi: sừng dài cong ra sau, có râu
-    half = [SC((45, 42), (38, 23), (24, 9), (7, 5), (20, 18), (30, 32), (38, 47)),
-            S((37, 55), (24, 53), (18, 59), (28, 63), (37, 61)),
-            L((40, 56), (46, 60))]
-    return mirror(half) + [SC((50, 88), (41, 75), (37, 57), (42, 43), (50, 40), (58, 43), (63, 57), (59, 75)),
-                           L((46, 77), (50, 81), (54, 77)), L((46, 88), (50, 99), (54, 88))]
+def leo():          # đầu sư tử nhìn thẳng, bờm hai lớp toả tia như mặt trời
+    def rays(n, r_out, r_in, rot):
+        return [(50 + (r_out if i % 2 == 0 else r_in) * math.cos(math.radians(rot + i * 180 / n)),
+                 52 + (r_out if i % 2 == 0 else r_in) * math.sin(math.radians(rot + i * 180 / n))) for i in range(2 * n)]
+    out = [("L", rays(12, 48, 37, -90), True, MAIN, True), ("L", rays(12, 39, 32, -75), True, THIN, False)]
+    out += mirror([F((37, 37), (30, 30), (33, 24), (41, 29)), T((35, 34), (33.5, 29), (37.5, 30.5))])               # tai
+    out += [F((50, 82), (37, 72), (32, 53), (38, 37), (50, 32), (62, 37), (68, 53), (63, 72))]
+    out += mirror(eye(41, 50, 8.5, 4.4, 14) + [T((35.5, 45), (41, 43.5), (47, 47)), T((34, 58), (36, 65), (34, 71)),
+                                              T((46, 57), (45, 62), (46.5, 66)), d(42.5, 70.5), d(40, 72.5), d(43.5, 73.5)])
+    out += [FL((45.5, 63), (54.5, 63), (50, 68.5)), TL((50, 68.5), (50, 73)), T((50, 73), (46, 77), (41, 75.5)), T((50, 73), (54, 77), (59, 75.5)),
+            T((45.5, 79.5), (50, 81.5), (54.5, 79.5)), TL((50, 34), (50, 43)), T((46, 36), (47.5, 41), (50, 43)), T((54, 36), (52.5, 41), (50, 43))]
+    return out
 
-def aquarius():     # bình nước nghiêng rót thành dòng, bên dưới là sóng
-    jar = mirror([S((-9, -18), (-20, -14), (-15, -2))], 0) + [
-        SC((0, -10), (14, -4), (16, 12), (8, 26), (-8, 26), (-16, 12), (-14, -4)),
-        L((-7, -10), (-9, -22), (9, -22), (7, -10))]
-    return place(jar, 33, 31, 125, 1.25) + [
-        S((58, 44), (66, 54), (60, 63), (67, 72)), S((66, 40), (75, 51), (69, 61), (76, 70)),
-        L((38, 82), (46, 76), (54, 82), (62, 76), (70, 82), (78, 76), (86, 82), (94, 76)),
-        L((38, 94), (46, 88), (54, 94), (62, 88), (70, 94), (78, 88), (86, 94), (94, 88))]
+def virgo():        # thiếu nữ tóc dài lượn sóng, mắt nhắm, vương miện sao, tay ôm bông lúa
+    out = [F((50, 10), (32, 13), (22, 31), (22, 55), (14, 73), (17, 91), (34, 86), (39, 71), (50, 73), (61, 71), (66, 86), (83, 91),
+             (86, 73), (78, 55), (78, 31), (68, 13)),                                                             # tóc
+           F((45, 55), (45, 64), (35, 70), (27, 92), (73, 92), (65, 70), (55, 64), (55, 55)),                      # cổ, vai
+           F((50, 20), (60, 25), (62, 40), (57, 52), (50, 57), (43, 52), (38, 40), (40, 25))]                      # mặt
+    out += mirror([T((35, 19), (27, 38), (28, 58), (20, 80)), T((31, 30), (25, 52), (23, 71)), T((29, 66), (27, 78), (29, 87)),
+                   T((41, 25), (46, 21.5), (50, 26.5)), T((41, 37.5), (44, 39.5), (47, 37.5)), T((40, 35), (44, 33.5), (48, 35.5)),
+                   T((38, 76), (44, 82), (50, 84))])
+    out += [T((50, 37), (49, 43.5), (51, 44.5)), T((46.5, 48), (50, 50), (53.5, 48)), T((47.5, 48), (50, 47), (52.5, 48)),
+            T((42, 66), (50, 71), (58, 66)), d(50, 73)] + star(50, 5.5, 5.5) + star(38, 9, 3.6) + star(62, 9, 3.6)
+    out += [T((62, 92), (66, 80), (73, 68))]                                                                       # bông lúa
+    for i in range(5):
+        x, y = 66.5 + i * 1.6, 79 - i * 2.9
+        out += place([TC((0, 0), (2.4, -1.5), (5, -1.2), (2.6, 0.4))], x, y, -25) + place([TC((0, 0), (2.4, -1.5), (5, -1.2), (2.6, 0.4))], x, y, -100)
+    return out
 
-def pisces():       # hai con cá bơi ngược chiều, nối nhau bằng một sợi dây
-    fish = [SC((-22, 0), (-8, -11), (10, -9), (22, 0), (10, 9), (-8, 11)),
-            L((-22, 0), (-35, -11), (-31, 0), (-35, 11), (-22, 0)),
-            S((-3, -10), (2, -18), (9, -9)), S((9, -7), (6, 0), (9, 7)), D(15, -2)]
-    return place(fish, 42, 28, 18) + place(fish, 58, 72, 198) + [S((11, 21), (30, 50), (50, 50), (70, 50), (89, 79))]
+def libra():        # cái cân: đòn cân uốn cong, hai đĩa treo dây, trụ có đế và chóp sao
+    half = [TL((14, 32), (4, 58)), TL((14, 32), (14, 58)), TL((14, 32), (24, 58)),
+            F((2, 58), (5, 66), (14, 70.5), (23, 66), (26, 58), (14, 56.5)), T((5, 62), (14, 65.5), (23, 62)),
+            T((14, 32), (9, 28.5), (11, 24.5), (15.5, 26.5)), d(14, 32), d(14, 74)]
+    out = mirror(half)
+    out += [S((14, 32), (30, 27), (50, 31), (70, 27), (86, 32))] + ribbon([(50, 21), (50, 83)], 3, 6, ridges=5, smooth=False)
+    out += [F((33, 91), (40, 85), (50, 82.5), (60, 85), (67, 91)), L((29, 92), (71, 92)), O(50, 16, 4.6)] + star(50, 5, 4.5)
+    out += [T((43, 37), (46.5, 41.5), (50, 37), (53.5, 41.5), (57, 37)), d(50, 16)]
+    return out
+
+def scorpio():      # bọ cạp nhìn từ trên: thân có đốt, đuôi cong vút có ngòi, hai càng
+    out = ribbon([(40, 68), (26, 70), (19, 81)], 3.6, 1.2, smooth=False) + ribbon([(42, 77), (30, 84), (26, 95)], 3.6, 1.2, smooth=False) + \
+          ribbon([(57, 80), (65, 88), (63, 98)], 3.6, 1.2, smooth=False) + ribbon([(60, 72), (72, 77), (77, 88)], 3.6, 1.2, smooth=False)
+    out += ribbon([(56, 60), (70, 54), (82, 41), (84, 25), (75, 13), (64, 15)], 8, 4, ridges=6) + [FL((66, 8.5), (55, 15.5), (66, 21))]
+    out += ribbon([(41, 61), (28, 54), (22, 42)], 5, 4, ridges=1) + [F((22, 43), (12, 38), (8, 23), (16, 15), (16, 27), (25, 21), (28, 35))]
+    out += ribbon([(46, 57), (41, 45), (45, 35)], 5, 4, ridges=1) + [F((45, 36), (37, 29), (38, 14), (47, 9), (45, 20), (54, 17), (54, 31))]
+    out += [F((47, 53), (58, 59), (60, 74), (50, 85), (40, 76), (39, 62)), T((41, 63), (49, 60), (58, 63)), T((40, 69.5), (50, 66.5), (60, 69.5)),
+            T((42, 76), (50, 73.5), (58.5, 76)), d(45.5, 57), d(50.5, 57.5), T((13, 31), (12.5, 24), (15, 19)), T((41, 23), (41.5, 17), (44.5, 13))]
+    return out
+
+def sagittarius():  # nhân mã chồm lên, giương cung nhắm về bên phải
+    out = ribbon([(23, 58), (13, 57), (7, 67), (9, 83)], 5, 1, ridges=0)                                           # đuôi
+    out += ribbon([(29, 68), (22, 80), (26, 95)], 5, 2.4, smooth=False) + ribbon([(35, 70), (37, 83), (33, 95)], 5, 2.4, smooth=False) + \
+           ribbon([(56, 70), (58, 83), (55, 95)], 4.6, 2.4, smooth=False) + ribbon([(61, 67), (70, 74), (66, 86)], 4.6, 2.4, smooth=False)
+    out += [F((22, 58), (34, 52), (50, 52), (58, 50), (65, 58), (63, 68), (50, 73), (36, 73), (26, 70)),            # thân ngựa
+            T((30, 58), (40, 56), (50, 58)), T((46, 66), (52, 69), (58, 66))]
+    out += [F((56, 53), (55, 39), (58, 28), (68, 28), (69, 41), (64, 56)), T((58, 44), (62, 46), (67, 43)), T((59, 50), (62, 51.5), (65, 49.5))]
+    out += ribbon([(60, 32), (66, 37), (74, 31)], 3.4, 2.6) + ribbon([(67, 31), (82, 30)], 3.4, 2.6)                # hai tay
+    out += [O(63, 19, 6.5), T((56.5, 18), (59, 12.5), (65, 12), (69.5, 16)), T((57, 20), (53, 23), (54, 28)),
+            S((83, 8), (93, 30), (83, 52)), TL((83, 8), (74, 31), (83, 52)), L((66, 30.5), (99, 30)), FL((99, 30), (92, 26), (92, 34)),
+            TL((66, 30.5), (62, 27.5)), TL((66, 30.5), (62, 33.5))]
+    return out
+
+def capricorn():    # đầu dê núi: sừng dài cong ra sau có vân, tai, râu
+    out = mirror([F((37, 55), (24, 52), (16, 58), (27, 63), (37, 61)), T((34, 58), (25, 56.5), (20, 58.5))])
+    out += mirror(ribbon([(44, 43), (38, 26), (26, 12), (7, 5)], 8.5, 1.2, ridges=9))
+    out += [FL((45.5, 87), (50, 100), (54.5, 87)),
+            F((50, 89), (41, 76), (37, 58), (42, 44), (50, 40), (58, 44), (63, 58), (59, 76))]
+    out += mirror(eye(42.5, 58, 7.5, 4, 16, pupil=False) + [TL((40.5, 58), (44.5, 58)), T((38.5, 53.5), (43, 51.5), (47.5, 54.5)),
+                                                          T((41, 66), (43, 72), (46, 76))])
+    out += [FL((46.5, 79), (53.5, 79), (50, 83)), TL((50, 83), (50, 86)), T((46.5, 86.5), (50, 88), (53.5, 86.5)),
+            T((47, 45), (50, 42), (53, 45)), T((45, 49), (48, 46.5), (50, 49.5), (52, 46.5), (55, 49)), TL((50, 91), (50, 97))]
+    return out
+
+def aquarius():     # bình hai quai nghiêng rót nước thành dòng xuống sóng
+    jar = mirror([S((-7, -20), (-19, -16), (-15, -3))], 0) + [
+        FL((-6, 28), (6, 28), (8, 33), (-8, 33)),
+        F((0, -12), (13, -7), (17, 6), (11, 22), (4, 28), (-4, 28), (-11, 22), (-17, 6), (-13, -7)),
+        FL((-6, -12), (-7, -22), (7, -22), (6, -12)), FL((-10, -22), (10, -22), (9, -26), (-9, -26)),
+        T((-15, -1), (0, 2), (15, -1)), T((-16.5, 8), (0, 11), (16.5, 8)), TL((-13, 3), (-9, 7), (-5, 3), (-1, 7), (3, 3), (7, 7), (11, 3), (14, 6)),
+        T((-12, 15), (0, 18), (12, 15)), T((-6, -16), (0, -15), (6, -16))]
+    out = place(jar, 33, 33, 120, 1.12)
+    out += ribbon([(58, 47), (67, 56), (62, 66), (70, 77)], 3.6, 1.6) + ribbon([(63, 43), (74, 52), (70, 64), (79, 75)], 3.6, 1.6)
+    out += [T((54, 51), (61, 60), (56, 70), (62, 79)), d(84, 66), d(52, 62), d(75, 82)]
+    for y, w, ph in ((85, MAIN, 0), (92, THIN, 0.6), (98, THIN, 0)):
+        pts = [(x, y + 2.2 * math.sin((x - 28) * 0.52 + ph * math.pi)) for x in range(28, 99, 2)]
+        out.append(("S", pts, False, w, False))
+    return out
+
+def pisces():       # hai con cá chép uốn mình đuổi nhau thành vòng tròn (âm dương), giữa là ngôi sao
+    R, WMAX = 29.0, 17.5
+    def pt(th, r):                                    # điểm trên vòng tròn tâm (0, 0): góc th (độ), bán kính r
+        return (r * math.cos(math.radians(th)), r * math.sin(math.radians(th)))
+    def th_at(s): return 322 - 124 * s                # s = 0 ở mõm .. 1 ở cuống đuôi
+    def width(s):                                     # đầu tròn, bụng phình, thuôn dần về đuôi
+        return WMAX * max(0.20 if s > 0.5 else 0.0, math.sin(math.pi * s ** 0.58) ** 0.75)
+    n = 40
+    outer = [pt(th_at(i / n), R + width(i / n) / 2) for i in range(n + 1)]
+    inner = [pt(th_at(i / n), R - width(i / n) / 2) for i in range(n + 1)]
+    t1 = th_at(1)
+    fish = [F(pt(t1 + 3, R + 1.8), pt(t1 - 14, R + 9), pt(t1 - 31, R + 13), pt(t1 - 22, R + 4.5), pt(t1 - 17, R),
+              pt(t1 - 23, R - 5), pt(t1 - 29, R - 12), pt(t1 - 13, R - 8), pt(t1 + 3, R - 1.8)),                    # đuôi xoè hai thuỳ
+            T(pt(t1 - 2, R + 1), pt(t1 - 14, R + 6), pt(t1 - 25, R + 9.5)), T(pt(t1 - 2, R - 1), pt(t1 - 13, R - 5), pt(t1 - 24, R - 8.5)),
+            T(pt(t1 - 3, R), pt(t1 - 10, R + 2), pt(t1 - 18, R + 3.5)), T(pt(t1 - 3, R), pt(t1 - 10, R - 2), pt(t1 - 18, R - 3.5)),
+            F(pt(th_at(0.26), R + 6), pt(th_at(0.36), R + 14), pt(th_at(0.52), R + 14.5), pt(th_at(0.66), R + 4.5)),  # vây lưng
+            T(pt(th_at(0.37), R + 8.5), pt(th_at(0.43), R + 13)), T(pt(th_at(0.47), R + 8), pt(th_at(0.53), R + 13)),
+            F(pt(th_at(0.27), R - 5.5), pt(th_at(0.40), R - 14), pt(th_at(0.47), R - 5)),                           # vây bụng
+            F(pt(th_at(0.62), R - 3), pt(th_at(0.72), R - 9), pt(th_at(0.78), R - 2)),
+            ("L", outer + inner[::-1], True, MAIN, True)]                                                           # thân
+    for i, sv in enumerate((0.33, 0.45, 0.57, 0.69)):                                             # vảy
+        w = width(sv)
+        for off in ((-5, 0, 5) if i % 2 == 0 else (-2.6, 2.6)):
+            if abs(off) < w / 2 - 2.2:
+                th = th_at(sv)
+                fish.append(T(pt(th + 4.5, R + off - 2.4), pt(th - 2.0, R + off), pt(th + 4.5, R + off + 2.4)))
+    tg, te = th_at(0.21), th_at(0.10)
+    fish += [T(pt(tg + 1, R + 7), pt(tg - 5, R), pt(tg + 1, R - 7)),                                            # mang
+             ("L", [(pt(te, R + 2.2)[0] + 2.1 * math.cos(k * math.pi / 8), pt(te, R + 2.2)[1] + 2.1 * math.sin(k * math.pi / 8)) for k in range(16)],
+              True, THIN, False), d(*pt(te, R + 2.2)),
+             T(pt(th_at(0.012), R - 1.5), pt(th_at(0.03), R - 0.5), pt(th_at(0.05), R - 1.8)),                      # miệng
+             T(pt(th_at(0.02), R - 2.5), pt(th_at(-0.03), R - 6), pt(th_at(-0.01), R - 9.5))]                       # râu
+    out = place(fish, 50, 50, 0) + place(fish, 50, 50, 180)
+    out += star(50, 50, 8) + [OT(50, 50, 12.5), d(17, 84), d(13, 79.5), d(83, 16), d(87, 20.5)]
+    return out
 
 ART = [aries, taurus, gemini, cancer, leo, virgo, libra, scorpio, sagittarius, capricorn, aquarius, pisces]
 
@@ -174,34 +314,34 @@ def neon(core, blur, glow_gain):
     return ImageChops.lighter(core, glow)
 
 def mascot(strokes):
+    # linh vật thu nhỏ một chút, đặt hơi cao để nhường chỗ cho vòng nguyệt quế
+    strokes = laurel() + place(strokes, 50 - 50 * 0.80, 45 - 50 * 0.80, 0, 0.80)
     k = SCALE * SS
     ox, oy = (MW * SS - 100 * k) / 2, (MH * SS - 100 * k) / 2
     im = Image.new("L", (MW * SS, MH * SS), 0)
-    d = ImageDraw.Draw(im)
-    w = STROKE * k
-    def dot(x, y, r): d.ellipse((ox + x * k - r, oy + y * k - r, ox + x * k + r, oy + y * k + r), fill=255)
-    for kind, pts, c in strokes:
+    dr = ImageDraw.Draw(im)
+    def dot(x, y, r): dr.ellipse((ox + x * k - r, oy + y * k - r, ox + x * k + r, oy + y * k + r), fill=255)
+    for kind, pts, closed, wt, fill in strokes:
+        w = wt * k
         if kind == "D":
             dot(pts[0][0], pts[0][1], w * 0.95); continue
-        if kind == "O":
-            cx, cy = pts[0]
-            pl = [(cx + c * math.cos(i * math.pi / 24), cy + c * math.sin(i * math.pi / 24)) for i in range(49)]
-            closed = True
-        else:
-            closed = c
-            pl = catmull(pts, closed) if kind == "S" else (pts + [pts[0]] if closed else pts)
-        d.line([(ox + x * k, oy + y * k) for x, y in pl], fill=255, width=round(w), joint="curve")
-        for x, y in pl: dot(x, y, w / 2 - 0.5)                    # bo tròn mọi khớp và đầu nét
-        if not closed:                                            # ngôi sao ở hai đầu nét hở
-            dot(pl[0][0], pl[0][1], w * 0.80); dot(pl[-1][0], pl[-1][1], w * 0.80)
-    return neon(im.resize((MW, MH), Image.LANCZOS), 3.0, 1.5)
+        pl = catmull(pts, closed) if kind == "S" else (pts + [pts[0]] if closed else pts)
+        xy = [(ox + x * k, oy + y * k) for x, y in pl]
+        if fill: dr.polygon(xy, fill=FILL)                          # mảng thân che các nét vẽ trước đó
+        dr.line(xy, fill=255, width=max(1, round(w)), joint="curve")
+        for x, y in pl: dot(x, y, w / 2 - 0.5)                      # bo tròn mọi khớp và đầu nét
+        if not closed and wt == MAIN:                               # ngôi sao ở hai đầu nét chính hở
+            dot(pl[0][0], pl[0][1], w * 0.85); dot(pl[-1][0], pl[-1][1], w * 0.85)
+    im = im.resize((MW, MH), Image.LANCZOS)
+    core = im.point(lambda v: 0 if v <= FILL + 8 else v)
+    return ImageChops.lighter(im, neon(core, 2.6, 1.5))
 
 def spaced(img, font, s, x, y, track):
     """Viết từng chữ với khoảng giãn `track` (kiểu chữ khắc); trả về toạ độ x cuối."""
-    d = ImageDraw.Draw(img)
+    dr = ImageDraw.Draw(img)
     for ch in s:
-        d.text((x, y), ch, font=font, fill=255, anchor="ls")
-        x += d.textlength(ch, font=font) + track
+        dr.text((x, y), ch, font=font, fill=255, anchor="ls")
+        x += dr.textlength(ch, font=font) + track
     return x - track
 
 def text(font, s, w, h, track, base):
@@ -225,21 +365,23 @@ def main():
     fdate = ImageFont.truetype(os.path.join(FONTS, "palab.ttf"), 17)
     fsym = ImageFont.truetype(os.path.join(FONTS, "seguisym.ttf"), 17)
     out = bytearray()
-    sheet = Image.new("RGB", (4 * 216, 3 * 200), (0, 0, 0))
+    Z = 2                                                          # ảnh xem trước phóng to cho dễ soát
+    sheet = Image.new("RGB", (4 * 216 * Z, 3 * 200 * Z), (0, 0, 0))
     for i, (name, date, sym, c1, c2) in enumerate(SIGNS):
         m = mascot(ART[i]())
         n = text(fname, name.upper(), NW, NH, 2.5, 27)
-        d = date_line(fdate, fsym, sym, date.replace(" - ", " \u2013 "), DW, DH)
-        out += m.tobytes() + n.tobytes() + d.tobytes()
+        dl = date_line(fdate, fsym, sym, date.replace(" - ", " \u2013 "), DW, DH)
+        out += m.tobytes() + n.tobytes() + dl.tobytes()
         def tint(im, c):
             lut = []
             for ch_ in range(3):
-                lut += [min(255, int(c[ch_] * (v / 150.0) ** 1.6 * 0.55) if v < 200 else int(c[ch_] + (255 - c[ch_]) * 0.75)) for v in range(256)]
-            return Image.merge("RGB", (im, im, im)).point(lut)
-        ox, oy = (i % 4) * 216 + 4, (i // 4) * 200 + 4
-        sheet.paste(tint(m, c1), (ox + 40, oy))
-        sheet.paste(tint(n, c2), (ox, oy + 130))
-        sheet.paste(tint(d, (230, 240, 255)), (ox, oy + 166))
+                lut += [min(255, int(c[ch_] * (min(v, 150) / 150.0) ** 1.6 * 0.55) if v < 200 else int(c[ch_] + (255 - c[ch_]) * 0.72)) for v in range(256)]
+            im = Image.merge("RGB", (im, im, im)).point(lut)
+            return im.resize((im.width * Z, im.height * Z), Image.NEAREST)
+        ox, oy = ((i % 4) * 216 + 4) * Z, ((i // 4) * 200 + 4) * Z
+        sheet.paste(tint(m, c1), (ox + 40 * Z, oy))
+        sheet.paste(tint(n, c2), (ox, oy + 130 * Z))
+        sheet.paste(tint(dl, (230, 240, 255)), (ox, oy + 166 * Z))
     dst = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "main", "zodiac_art.bin")
     open(dst, "wb").write(out)
     print("wrote", os.path.normpath(dst), len(out), "bytes")

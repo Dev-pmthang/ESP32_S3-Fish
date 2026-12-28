@@ -103,6 +103,42 @@ python -m esptool --chip esp32s3 -p COM28 -b 460800 write_flash 0x0 firmware/<t�
 | `jellyfish-v1` | Sứa biển neon trên nền đen, 60 khung/giây, SPI 80 MHz (giữ nút BOOT để đổi sang bể cá) |
 | `jellyfish-v2` | Như `jellyfish-v1`, tay miệng ở giữa thân uốn lượn, xoắn và xoè/khép theo nhịp co |
 | `solar-v1` | Hệ mặt trời: Mặt Trời + 8 hành tinh quay 3D, vành đai Sao Thổ, Mặt Trăng, tiểu hành tinh, sao chổi; 60 khung/giây. Bốn cảnh trong một bản (giữ nút BOOT để đổi vòng: bể cá → sứa → cá đuối manta → hệ mặt trời; nhấn ngắn ở hệ mặt trời để tua nhanh) |
-| `zodiac-v1` | 12 cung hoàng đạo kiểu đèn neon: linh vật tự vẽ (phong cách chòm sao neon), tên cung chữ hoa kiểu La Mã, ký hiệu và ngày tháng; mỗi cung 8 giây, nhấn ngắn nút BOOT để sang cung kế. Năm cảnh trong một bản (giữ nút BOOT để đổi vòng). Hình và chữ dựng bằng `tools/make_zodiac_art.py` thành `main/zodiac_art.bin` |
+| `zodiac-v1` | 12 cung hoàng đạo kiểu đèn neon: linh vật huy hiệu tự vẽ, tên cung chữ hoa kiểu La Mã, ký hiệu và ngày tháng, chòm sao lấp lánh. Năm cảnh trong một bản (giữ nút BOOT để đổi vòng). Chi tiết ở mục "Ghi chú bản zodiac-v1" bên dưới |
 
 Cấu hình chân trong `main/board_config.h` nằm sẵn trong file `.bin`; đổi dây nối thì phải build lại từ tag tương ứng.
+
+## Ghi chú bản zodiac-v1
+
+Cảnh 12 cung hoàng đạo (cảnh số 4, cũng là cảnh khởi động). Mỗi cung hiện 8 giây rồi tự sang cung kế; nhấn ngắn nút BOOT để sang ngay, giữ hơn 0,8 giây để đổi cảnh. Board không có đồng hồ thật nên chỉ chạy vòng 12 cung, không tự chọn cung theo ngày.
+
+Màn hình mỗi cung, từ trên xuống:
+
+1. **Linh vật** kiểu huy hiệu neon, tự vẽ hoàn toàn (không dùng hình có sẵn): mảng thân sáng mờ viền ống neon dày, chi tiết nét mảnh (vân sừng, lông, vảy, nếp áo), ôm phía dưới là vòng nguyệt quế. Linh vật trôi nhẹ lên xuống.
+2. **Tên cung** tiếng Việt có dấu, chữ hoa Palatino Linotype giãn rộng kiểu chữ khắc La Mã.
+3. **Ký hiệu cung** (♈ … ♓) và **khoảng ngày**.
+4. **Chòm sao** của cung: sao hiện lần lượt, nét nối mọc dài ra, sao nhấp nháy và thỉnh thoảng loé thành tia, có đốm sáng chạy dọc nét nối. Hình chòm sao là hình que cách điệu, không theo toạ độ thiên văn.
+
+Hiệu ứng neon: linh vật, tên, ngày lần lượt bật chập chờn rồi sáng đều, thở nhẹ, thỉnh thoảng nháy; hết lượt thì tắt dần. Mỗi cung có hai màu neon riêng (linh vật và tên).
+
+| Cung | Ngày | Linh vật |
+|---|---|---|
+| Bạch Dương | 21/3 – 19/4 | đầu cừu đực, sừng xoắn ốc có vân |
+| Kim Ngưu | 20/4 – 20/5 | đầu bò đực, sừng cong, khuyên mũi |
+| Song Tử | 21/5 – 21/6 | hai anh em mặc áo choàng La Mã nắm tay |
+| Cự Giải | 22/6 – 22/7 | cua nhìn từ trên |
+| Sư Tử | 23/7 – 22/8 | đầu sư tử, bờm hai lớp tia |
+| Xử Nữ | 23/8 – 22/9 | thiếu nữ tóc dài, vương miện sao, bông lúa |
+| Thiên Bình | 23/9 – 23/10 | cái cân hai đĩa |
+| Bọ Cạp | 24/10 – 22/11 | bọ cạp đuôi cong có ngòi |
+| Nhân Mã | 23/11 – 21/12 | nhân mã giương cung |
+| Ma Kết | 22/12 – 19/1 | đầu dê núi, sừng dài, có râu |
+| Bảo Bình | 20/1 – 18/2 | bình hai quai rót nước xuống sóng |
+| Song Ngư | 19/2 – 20/3 | hai cá chép đuổi nhau quanh ngôi sao |
+
+Tệp liên quan:
+
+- `main/zodiac.cpp`, `main/zodiac.hpp`: cảnh hoàng đạo; bảng chòm sao `CST` và màu neon `COL_M`, `COL_N` nằm trong `zodiac.cpp`.
+- `tools/make_zodiac_art.py`: vẽ linh vật (các hàm `aries()` … `pisces()`), tên và dòng ngày, xuất ra `main/zodiac_art.bin` (346 KB, nhúng vào firmware). Chạy lại bằng `python tools/make_zodiac_art.py [ảnh_xem_trước.png]`; cần Pillow và hai phông có sẵn của Windows (Palatino Linotype, Segoe UI Symbol).
+- Đo trên board: 60 khung/giây, khoảng 4 ms mỗi khung.
+
+Tag `zodiac-v1` đã được dời từ commit `165880e` (bộ linh vật nét đơn đầu tiên, có vòng neon quanh màn hình) sang bản này.

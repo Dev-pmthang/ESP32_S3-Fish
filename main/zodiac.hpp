@@ -3,7 +3,7 @@
 #include "board_config.h"
 #include "gfx.h"
 
-// Cảnh 12 cung hoàng đạo: mỗi cung hiện linh vật, tên và khoảng ngày như biển đèn neon
+// Cảnh 12 cung hoàng đạo: mỗi cung hiện linh vật, tên, khoảng ngày và chòm sao như biển đèn neon
 // (bật chập chờn rồi sáng đều), tự chuyển cung sau vài giây.
 // Ảnh cường độ sáng nằm trong zodiac_art.bin (tạo bằng tools/make_zodiac_art.py).
 namespace zodiac {

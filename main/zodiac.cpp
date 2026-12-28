@@ -6,7 +6,46 @@ namespace zodiac {
 namespace {
 
 constexpr float PI = 3.14159265f;
-constexpr float RING_R = 113.0f;
+
+// Chòm sao của từng cung (hình que cách điệu): sao = {x, y, độ sáng} trong khung 0..100, nét nối = cặp chỉ số sao
+struct Cst { uint8_t n, m; uint8_t star[16][3]; uint8_t line[16][2]; };
+const Cst CST[N_SIGN] = {
+  // Bạch Dương
+  {4, 3, {{0, 35, 2}, {52, 15, 3}, {84, 50, 3}, {100, 85, 2}}, {{0, 1}, {1, 2}, {2, 3}}},
+  // Kim Ngưu
+  {7, 6, {{0, 5, 2}, {4, 60, 2}, {44, 42, 3}, {50, 68, 2}, {66, 60, 2}, {100, 85, 2}, {84, 72, 1}}, {{0, 2}, {2, 4}, {1, 3}, {3, 4}, {4, 6}, {6, 5}}},
+  // Song Tử
+  {8, 8, {{12, 12, 3}, {40, 40, 2}, {70, 68, 2}, {96, 82, 1}, {28, 0, 3}, {55, 26, 2}, {80, 50, 2}, {100, 58, 1}},
+   {{0, 1}, {1, 2}, {2, 3}, {4, 5}, {5, 6}, {6, 7}, {0, 4}, {1, 5}}},
+  // Cự Giải
+  {5, 4, {{44, 0, 2}, {50, 38, 2}, {53, 56, 3}, {8, 100, 2}, {92, 92, 2}}, {{0, 1}, {1, 2}, {2, 3}, {2, 4}}},
+  // Sư Tử
+  {9, 10, {{30, 80, 3}, {27, 52, 2}, {40, 30, 2}, {30, 8, 2}, {13, 20, 1}, {80, 42, 2}, {100, 64, 3}, {78, 76, 2}, {55, 36, 1}},
+   {{0, 1}, {1, 2}, {2, 3}, {3, 4}, {2, 8}, {8, 5}, {5, 6}, {6, 7}, {7, 0}, {5, 7}}},
+  // Xử Nữ
+  {10, 10, {{55, 100, 3}, {50, 64, 2}, {34, 42, 2}, {18, 20, 2}, {0, 32, 1}, {55, 24, 2}, {70, 46, 2}, {86, 16, 1}, {100, 68, 1}, {68, 0, 1}},
+   {{0, 1}, {1, 2}, {2, 3}, {3, 4}, {2, 5}, {5, 6}, {1, 6}, {6, 7}, {6, 8}, {5, 9}}},
+  // Thiên Bình
+  {6, 6, {{50, 0, 3}, {14, 42, 2}, {82, 36, 3}, {20, 100, 1}, {76, 92, 2}, {60, 100, 1}}, {{0, 1}, {0, 2}, {1, 2}, {1, 3}, {2, 4}, {4, 5}}},
+  // Bọ Cạp
+  {13, 12, {{94, 0, 2}, {100, 18, 2}, {97, 36, 2}, {84, 20, 2}, {70, 32, 3}, {60, 48, 2}, {50, 68, 2}, {44, 88, 2}, {30, 100, 2}, {12, 98, 2},
+            {0, 84, 2}, {6, 66, 3}, {16, 60, 1}},
+   {{0, 3}, {1, 3}, {2, 3}, {3, 4}, {4, 5}, {5, 6}, {6, 7}, {7, 8}, {8, 9}, {9, 10}, {10, 11}, {11, 12}}},
+  // Nhân Mã (hình ấm trà)
+  {8, 11, {{20, 78, 2}, {60, 92, 3}, {76, 58, 2}, {55, 38, 2}, {40, 8, 2}, {30, 44, 2}, {4, 50, 2}, {96, 44, 1}},
+   {{0, 1}, {1, 2}, {2, 3}, {3, 4}, {4, 5}, {5, 0}, {5, 3}, {6, 0}, {6, 5}, {2, 7}, {7, 1}}},
+  // Ma Kết
+  {9, 9, {{0, 8, 3}, {6, 26, 2}, {30, 70, 2}, {50, 100, 2}, {70, 72, 2}, {90, 40, 2}, {100, 28, 3}, {62, 34, 1}, {30, 24, 1}},
+   {{0, 1}, {1, 2}, {2, 3}, {3, 4}, {4, 5}, {5, 6}, {6, 7}, {7, 8}, {8, 0}}},
+  // Bảo Bình
+  {11, 10, {{0, 32, 2}, {20, 20, 3}, {40, 30, 2}, {50, 12, 2}, {60, 30, 2}, {55, 58, 2}, {45, 82, 1}, {70, 100, 2}, {85, 52, 2}, {100, 46, 1}, {50, 30, 1}},
+   {{0, 1}, {1, 2}, {2, 10}, {10, 4}, {3, 10}, {2, 5}, {5, 6}, {6, 7}, {4, 8}, {8, 9}}},
+  // Song Ngư
+  {14, 14, {{86, 70, 2}, {96, 62, 1}, {100, 78, 2}, {94, 94, 1}, {84, 90, 2}, {65, 80, 2}, {45, 84, 2}, {25, 88, 2}, {5, 96, 3}, {12, 66, 2},
+            {20, 40, 2}, {28, 18, 2}, {24, 2, 2}, {36, 6, 1}},
+   {{0, 1}, {1, 2}, {2, 3}, {3, 4}, {4, 0}, {4, 5}, {5, 6}, {6, 7}, {7, 8}, {8, 9}, {9, 10}, {10, 11}, {11, 12}, {12, 13}}},
+};
+constexpr float CST_X = 62.0f, CST_Y = 199.0f, CST_W = 116.0f, CST_H = 37.0f;   // khung vẽ chòm sao
 
 const uint8_t BAYER[4][4] = {{0, 4, 1, 5}, {6, 2, 7, 3}, {1, 5, 0, 4}, {7, 3, 6, 2}};
 float COS_LUT[256];
@@ -155,52 +194,76 @@ void Zodiac::draw(int rs) {
   const uint8_t* cn = COL_N[sign_];
   const float pm = power(0.12f, 0.75f, 1), pn = power(0.55f, 0.55f, 2), pd = power(0.95f, 0.40f, 3);
 
-  blit(base, MW, MH, (W - MW) / 2, 21.0f + 2.5f * fsin(t_ * 1.1f), cm, pm, rs);
-  blit(base + MW * MH, NW, NH, (W - NW) / 2, 151.0f, cn, pn, rs);
-  blit(base + MW * MH + NW * NH, DW, DH, (W - DW) / 2, 187.0f, COL_D, pd * 0.92f, rs);
+  blit(base, MW, MH, (W - MW) / 2, 4.0f + 2.0f * fsin(t_ * 1.1f), cm, pm, rs);
+  blit(base + MW * MH, NW, NH, (W - NW) / 2, 132.0f, cn, pn, rs);
+  blit(base + MW * MH + NW * NH, DW, DH, (W - DW) / 2, 167.0f, COL_D, pd * 0.92f, rs);
 
-  // vòng neon: nét mảnh màu của cung, có một vệt sáng chạy quanh
-  const float pr = power(0.0f, 0.3f, 4);
+  // chòm sao của cung: sao hiện lần lượt, rồi các nét nối chạy ra
   {
-    const int n = 640;
-    const float dth = 2 * PI / n, c = cosf(dth), s = sinf(dth);
-    float X = RING_R, Y = 0;
-    const int head = (int)(t_ * 70.0f) % n;
-    for (int k = 0; k < n; ++k) {
-      int back = head - k;
-      if (back < 0) back += n;
-      float tr = 1.0f - back * (1.0f / 150.0f);
-      float I = pr * (0.20f + (tr > 0 ? 0.80f * tr * tr : 0.0f));
-      splatAdd(120.0f + X, 120.0f + Y, (int)(cm[0] * I), (int)(cm[1] * I), (int)(cm[2] * I), rs);
-      float nx = X * c - Y * s;
-      Y = Y * c + X * s; X = nx;
-    }
-  }
-  // 12 mốc trên vòng (mốc trên cùng = Bạch Dương), mốc của cung đang hiện sáng rực
-  for (int i = 0; i < N_SIGN; ++i) {
-    float a = -PI / 2 + i * (2 * PI / N_SIGN);
-    float x = 120.0f + RING_R * cosf(a), y = 120.0f + RING_R * sinf(a);
-    if (i == sign_) {
-      float I = pr * (0.8f + 0.2f * fsin(t_ * 5.0f));
-      for (int k = 0; k < 10; ++k) {
-        float b = k * (2 * PI / 10);
-        splatAdd(x + 2.6f * cosf(b), y + 2.6f * sinf(b), (int)(cn[0] * I), (int)(cn[1] * I), (int)(cn[2] * I), rs);
+    const Cst& c = CST[sign_];
+    const float t0 = 1.25f, fade = power(t0, 0.01f, 5);
+    for (int i = 0; i < c.m; ++i) {
+      int a = c.line[i][0], b = c.line[i][1];
+      float ta = st_ - (t0 + 0.10f * (a > b ? a : b) + 0.10f);
+      if (ta <= 0) continue;
+      float k = ta * 3.0f;                                      // nét mọc dài dần trong 1/3 giây
+      if (k > 1) k = 1;
+      float x0 = CST_X + c.star[a][0] * (CST_W / 100.0f), y0 = CST_Y + c.star[a][1] * (CST_H / 100.0f);
+      float x1 = CST_X + c.star[b][0] * (CST_W / 100.0f), y1 = CST_Y + c.star[b][1] * (CST_H / 100.0f);
+      float dx = (x1 - x0) * k, dy = (y1 - y0) * k;
+      float len = sqrtf(dx * dx + dy * dy);
+      int n = (int)len + 1;
+      float I = fade * 0.45f * len / n;
+      float run = t_ * 0.55f + i * 0.37f;                       // đốm sáng chạy dọc nét nối
+      run = (run - floorf(run)) * 1.5f - 0.25f;
+      for (int q = 0; q < n; ++q) {
+        float u = (float)q / n, g = 1.0f - fabsf(u - run) * 7.0f;
+        float J = I * (1.0f + (g > 0 ? 2.2f * g : 0.0f));
+        splatAdd(x0 + dx * u, y0 + dy * u, (int)(cm[0] * J), (int)(cm[1] * J), (int)(cm[2] * J), rs);
       }
-      splatAdd(x, y, (int)(255 * I), (int)(255 * I), (int)(255 * I), rs);
-      splatAdd(x + 0.7f, y, (int)(200 * I), (int)(200 * I), (int)(200 * I), rs);
-      splatAdd(x, y + 0.7f, (int)(200 * I), (int)(200 * I), (int)(200 * I), rs);
-    } else {
-      int I = (int)(pr * 150.0f);
-      splatAdd(x, y, I, I, I, rs);
-      splatAdd(x + 0.6f, y + 0.6f, I / 2, I / 2, I / 2, rs);
+    }
+    for (int i = 0; i < c.n; ++i) {
+      float ta = st_ - (t0 + 0.10f * i);
+      if (ta <= 0) continue;
+      float pop = ta < 0.25f ? 1.0f + 1.2f * (1.0f - ta * 4.0f) : 1.0f;                 // loé lên lúc vừa hiện
+      // lấp lánh: hai nhịp chồng nhau + thỉnh thoảng loé thành tia dài
+      float tw = 0.72f + 0.30f * fsin(t_ * (3.1f + 0.53f * i) + i * 2.1f) + 0.22f * fsin(t_ * (7.3f + 0.9f * i) + i * 4.7f);
+      float gl = 0;
+      {
+        float gt = t_ * 1.4f + i * 0.61f;                        // mỗi ngôi sao có lịch loé riêng
+        uint32_t tick = (uint32_t)gt;
+        if (hash1(tick * 7919u + i * 131u + sign_ * 977u) < 0.34f) {
+          float f = gt - tick;
+          gl = f < 0.5f ? f * 2.0f : 2.0f - f * 2.0f;
+          gl *= gl;
+        }
+      }
+      float I = fade * pop * (tw + 1.3f * gl) * (0.70f + 0.28f * c.star[i][2]);
+      float x = CST_X + c.star[i][0] * (CST_W / 100.0f), y = CST_Y + c.star[i][1] * (CST_H / 100.0f);
+      int R = (int)((cn[0] + 510) * (1.0f / 3) * I), G = (int)((cn[1] + 510) * (1.0f / 3) * I), B = (int)((cn[2] + 510) * (1.0f / 3) * I);
+      splatAdd(x, y, R, G, B, rs);
+      splatAdd(x + 0.5f, y + 0.5f, R / 2, G / 2, B / 2, rs);
+      // cánh sao: dài theo độ sáng của sao và theo lúc loé
+      float L = (c.star[i][2] - 1) * 0.9f + 4.5f * gl + 0.8f * (tw - 0.7f);
+      for (float q = 1.0f; q <= L; q += 1.0f) {
+        float k = 0.60f * (1.0f - q / (L + 1.0f));
+        int r2 = (int)(R * k), g2 = (int)(G * k), b2 = (int)(B * k);
+        splatAdd(x + q, y, r2, g2, b2, rs); splatAdd(x - q, y, r2, g2, b2, rs);
+        splatAdd(x, y + q, r2, g2, b2, rs); splatAdd(x, y - q, r2, g2, b2, rs);
+      }
+      if (gl > 0.3f) {                                           // lúc loé mạnh: thêm bốn tia chéo ngắn
+        int r2 = (int)(R * 0.35f * gl), g2 = (int)(G * 0.35f * gl), b2 = (int)(B * 0.35f * gl);
+        splatAdd(x + 1, y + 1, r2, g2, b2, rs); splatAdd(x - 1, y + 1, r2, g2, b2, rs);
+        splatAdd(x + 1, y - 1, r2, g2, b2, rs); splatAdd(x - 1, y - 1, r2, g2, b2, rs);
+      }
     }
   }
   // sao lấp lánh quanh linh vật (vị trí đổi theo cung)
   for (int i = 0; i < 12; ++i) {
     uint32_t h = (uint32_t)(sign_ * 131 + i * 17 + 5);
     float a = hash1(h) * 2 * PI, rr = 66.0f + 30.0f * hash1(h + 1000);
-    float x = 120.0f + rr * cosf(a), y = 86.0f + rr * 0.86f * sinf(a);
-    if (y > 146.0f) continue;                        // không đè lên chữ
+    float x = 120.0f + rr * cosf(a), y = 68.0f + rr * 0.80f * sinf(a);
+    if (y > 128.0f || y < 3.0f) continue;            // không đè lên chữ
     float tw = fsin(t_ * (1.5f + 2.0f * hash1(h + 2000)) + i * 1.7f);
     if (tw < 0.1f) continue;
     float I = pm * tw * tw;
