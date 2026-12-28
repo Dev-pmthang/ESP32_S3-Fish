@@ -203,7 +203,7 @@ void Jellyfish::begin() {
   }
   for (int k = 0; k < N_ARM; ++k) {
     Chain& c = arm_[k];
-    c.seg = (6.2f + frand() * 1.4f) * S;
+    c.seg = ((k & 1) ? 5.3f : 6.9f) * S + frand() * 1.2f;
     c.seed = frand() * 6.28f;
     float ax, ay;
     armAnchor(k, ax, ay);
@@ -278,14 +278,14 @@ void Jellyfish::tentAnchor(int j, float& x, float& y, float& depth) const {
 
 void Jellyfish::armAnchor(int k, float& x, float& y) const {
   float ph = k * (PI / 2) + rot_ + 0.6f;
-  float a = 8.0f * S * sinf(ph), b = 0.30f * H0 + 2.0f * S * cosf(ph);
+  float a = 8.0f * S * (1.0f - 0.35f * c_) * sinf(ph), b = (0.30f - 0.13f * c_) * H0 + 2.0f * S * cosf(ph);
   x = px_ + rX_ * a + dX_ * b;
   y = py_ + rY_ * a + dY_ * b;
 }
 
 // Chuỗi mềm: lực cản nước mạnh + ràng buộc độ dài kiểu "bám theo mắt xích trước"
 void Jellyfish::simChain(Chain& c, int n, float ax, float ay, float dt, float drag, float grav,
-                         float restX, float restY, float stiff) {
+                         float restX, float restY, float stiff, float wave) {
   const float damp = expf(-drag * dt), inv = 1.0f / dt;
   const float jet = 40.0f * (dcdt_ > 0 ? dcdt_ : 0);
   c.x[0] = ax; c.y[0] = ay; c.vx[0] = c.vy[0] = 0;
@@ -297,6 +297,12 @@ void Jellyfish::simChain(Chain& c, int n, float ax, float ay, float dt, float dr
     fall *= 0.72f;
     float axl = fx + jet * fall * dX_;
     float ayl = fy + grav + jet * fall * dY_;
+    if (wave > 0) {
+      // sóng ngang lan từ gốc xuống ngọn, càng xa gốc càng mạnh (dải lụa phất phơ)
+      float wv = wave * (0.25f + 0.75f * i / (float)(n - 1)) *
+                 (fsin(i * 0.95f - t_ * 1.55f + c.seed) + 0.5f * fsin(i * 1.7f - t_ * 2.3f + c.seed * 1.9f));
+      axl += rX_ * wv; ayl += rY_ * wv;
+    }
     float vx = (c.vx[i] + axl * dt) * damp, vy = (c.vy[i] + ayl * dt) * damp;
     float nx = x + vx * dt, ny = y + vy * dt;
     // độ cứng uốn: kéo nhẹ về hướng kéo dài của đoạn trước (gốc thì theo hướng buông của thân)
@@ -375,12 +381,16 @@ void Jellyfish::update(float dt) {
     float side = sinf(j * (2 * PI / N_TENT) + rot_) * (0.55f - 0.35f * c_);
     float qx = dX_ + rX_ * side, qy = dY_ + rY_ * side;
     float ql = 1.0f / sqrtf(qx * qx + qy * qy);
-    simChain(tent_[j], TENT_NODES, ax, ay, dt, 5.0f, 7.0f, qx * ql, qy * ql, 9.0f);
+    simChain(tent_[j], TENT_NODES, ax, ay, dt, 5.0f, 7.0f, qx * ql, qy * ql, 9.0f, 0.0f);
   }
   for (int a = 0; a < N_ARM; ++a) {
     float ax, ay;
     armAnchor(a, ax, ay);
-    simChain(arm_[a], ARM_NODES, ax, ay, dt, 6.0f, 9.0f, dX_, dY_, 10.0f);
+    // khi thả lỏng các tay xoè ra, khi co thì khép lại và bị dòng nước hút theo
+    float side = sinf(a * (PI / 2) + rot_ + 0.6f) * (0.50f - 0.42f * c_);
+    float qx = dX_ + rX_ * side, qy = dY_ + rY_ * side;
+    float ql = 1.0f / sqrtf(qx * qx + qy * qy);
+    simChain(arm_[a], ARM_NODES, ax, ay, dt, 3.2f, 8.0f, qx * ql, qy * ql, 3.5f, 46.0f);
   }
 
   for (int i = 0; i < N_SNOW; ++i) {
@@ -523,12 +533,13 @@ void Jellyfish::drawTentacle(const Chain& c, float depth, int idx, int rs) {
 void Jellyfish::drawArm(const Chain& c, int idx, int rs) {
   const float ox = CX - camX_, oy = CY - camY_;
   const float m = 0.5f + 0.5f * sinf(t_ * 0.10f);
-  const float bright = 1.25f + 0.40f * c_ + 1.2f * flash_;
+  const float bright = 1.65f + 0.45f * c_ + 1.2f * flash_;
   const float br = lerp(25, 60, m), bg = lerp(150, 190, m), bb = 255.0f;
   const float tr = lerp(70, 150, m), tg = lerp(40, 60, m), tb = 255.0f;
   const int n = ARM_NODES;
   const float invN = 1.0f / (n - 1);
-  const float rufPh = -t_ * 40.0f + idx * 70.0f, offPh = -t_ * 28.0f + idx * 90.0f + 64.0f;
+  const float rufPh = -t_ * 62.0f + idx * 70.0f, offPh = -t_ * 46.0f + idx * 90.0f + 64.0f;
+  const float twPh = -t_ * 30.0f + idx * 55.0f;
   const int steps = (int)(c.seg * 1.6f) + 1;
   const float du = 1.0f / steps, il = 1.0f / c.seg;
   const int* prof = ARM_PROF;
@@ -547,9 +558,12 @@ void Jellyfish::drawArm(const Chain& c, int idx, int rs) {
       float s = (i + u) * invN;
       // dải xếp nếp: bề rộng nhấp nhô, sóng chạy dần xuống đầu mút
       float ruf = COS_LUT[(int)(s * 430.0f + rufPh) & 255];
-      float w = S * (1.2f + 6.0f * (1.0f - 0.78f * s) * (0.58f + 0.42f * ruf));
-      float off = 2.4f * S * (1.0f - s * 0.5f) * COS_LUT[(int)(s * 330.0f + offPh) & 255];
-      float I0 = bright * (1.0f - 0.80f * s);
+      // dải xoắn: bề rộng nhìn thấy thu hẹp rồi mở ra theo góc xoắn chạy dọc tay
+      float tw = COS_LUT[(int)(s * 300.0f + twPh) & 255];
+      if (tw < 0) tw = -tw;
+      float w = S * (1.0f + 6.6f * (1.0f - 0.72f * s) * (0.22f + 0.78f * tw) * (0.70f + 0.30f * ruf));
+      float off = 3.4f * S * (0.3f + 0.7f * s) * COS_LUT[(int)(s * 330.0f + offPh) & 255];
+      float I0 = bright * (1.0f - 0.68f * s);
       int cr = (int)((br + (tr - br) * s) * I0), cg = (int)((bg + (tg - bg) * s) * I0), cb = (int)((bb + (tb - bb) * s) * I0);
       x += nx * off; y += ny * off;
       int nk = (int)(w * 1.25f) + 1;                       // số bước mỗi bên

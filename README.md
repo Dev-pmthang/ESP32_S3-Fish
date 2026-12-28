@@ -101,5 +101,6 @@ python -m esptool --chip esp32s3 -p COM28 -b 460800 write_flash 0x0 firmware/<t�
 |---|---|
 | `aquarium-v1` | Bể cá cyber đầu tiên: 7 con cá neon, HUD, SPI 40 MHz (nút BOOT: cho ăn, giữ để bật/tắt HUD) |
 | `jellyfish-v1` | Sứa biển neon trên nền đen, 60 khung/giây, SPI 80 MHz (giữ nút BOOT để đổi sang bể cá) |
+| `jellyfish-v2` | Như `jellyfish-v1`, tay miệng ở giữa thân uốn lượn, xoắn và xoè/khép theo nhịp co |
 
 Cấu hình chân trong `main/board_config.h` nằm sẵn trong file `.bin`; đổi dây nối thì phải build lại từ tag tương ứng.

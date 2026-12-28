@@ -41,7 +41,7 @@ private:
   void tentAnchor(int j, float& x, float& y, float& depth) const;
   void armAnchor(int k, float& x, float& y) const;
   void simChain(Chain& c, int n, float ax, float ay, float dt, float drag, float grav, float restX,
-                float restY, float stiff);
+                float restY, float stiff, float wave);
 
   void drawBackground(int rs);
   void drawRays(int rs);
