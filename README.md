@@ -76,6 +76,31 @@ Thư mục `enclosure/solidcraft/` chứa thiết kế vỏ hộp cho màn hình
 
 `enclosure/enclosure.py` là bản nháp đầu bằng build123d, đã cũ so với bản SolidCraft.
 
+### Vỏ hộp V2 (nắp dày vát mép)
+
+Thư mục `enclosure/solidcraft_v2/` (`hologram_box_v2.sc`, `.step`, `base.stl`, `lid.stl`, `preview.png`) là một kiểu dáng khác, cùng linh kiện và cùng cách lắp như V1:
+
+- Thân 54 × 54 mm bo tròn bốn góc bán kính 6 mm, cao 18,3 mm.
+- Nắp dày 5 mm, mép trên vát 45° cao 3 mm; ô lăng kính 30,4 mm sâu 5 mm nên lăng kính được giữ bốn phía.
+- 4 vít M2.5 × 10 nắp–đáy dời vào giữa hai vách dày (x = ±13 mm), không nằm ở góc.
+- Nắp in úp ngược (mặt trên nằm xuống bàn in), mép vát 45° tự đỡ, không cần support.
+
+Cũng chưa kiểm chứng trên linh kiện thật; các số cần đo lại giống V1.
+
+**Bản V2 có nút nhấn** nằm ở `enclosure/solidcraft_v2_buttons/` (`hologram_box_v2_buttons.sc`, `.step`, `base.stl`, `lid.stl`, `button_cap.stl`, `preview.png`). Khác bản trên ở vách đối diện ESP32: 3 lỗ Ø3,7 mm cách nhau 10 mm, tâm cao 5,6 mm, và 3 nắp nút rời (trụ Ø3,3 mm nhô ra 1 mm, vành trong Ø6 × 1 mm; in 3 cái `button_cap.stl`, vành nằm xuống bàn). Nắp hộp giống hệt bản không nút. Chưa có chỗ gá công tắc phía trong.
+
+**Bản V2 đáy nghiêng** nằm ở `enclosure/solidcraft_v2_tilt/` (`hologram_box_v2_tilt.sc`, `.step`, `base.stl`, `lid.stl`, `preview.png`). Nhìn thẳng từ phía trước không thấy rõ hình trong lăng kính, phải kê cạnh đối diện cổng USB-C lên 20 mm; bản này làm sẵn độ nghiêng đó vào đáy hộp:
+
+- Đáy hộp kéo dài xuống thành một khối đế liền, mặt dưới vát nghiêng 21,7° (tương đương kê cạnh đối diện USB-C lên 20 mm trên thân 54 mm). Cạnh có cổng USB-C là cạnh thấp.
+- Cạnh thấp được nâng thêm 12 mm để đầu cắm USB-C (chúc xuống theo độ nghiêng) không chạm mặt bàn; tâm cổng cách mặt bàn khoảng 15 mm. Đế cao 12 mm ở cạnh USB-C và 33,5 mm ở cạnh đối diện.
+- 4 vít M2.5 × 10 vẫn bắt từ dưới lên: lỗ Ø5,5 mm chạy xuyên khối đế tới hốc đầu vít cũ, sâu 17,6 mm (phía USB-C) và 27,9 mm (phía đối diện), cần tua vít thân nhỏ hơn 5,5 mm và dài trên 32 mm.
+- Nắp mỏng lại còn 2,5 mm (V2 là 5 mm), mép trên vát 45° cao 1 mm (tham số `LID_T` 1,5 mm, `COLLAR_H` 1 mm). Lăng kính tựa lên mặt kính màn hình nên chìm 2,8 mm thay vì 5,3 mm. Phía trên lỗ vít màn hình còn 1,3 mm nhựa, phía trên lỗ trụ đồng còn 1,5 mm. `lid.stl` ở thư mục này là nắp mới, lắp vừa cả đáy V2.
+- Khoang trong và cách lắp linh kiện giống hệt V2. Vát mép 0,5 mm ở đáy cũ đã bỏ.
+- `base.stl` đã xoay sẵn để mặt vát nằm xuống bàn in, không cần support; khối đế đặc, khoảng 83 cm³ (in infill thưa).
+- Đổi độ nghiêng bằng tham số `RISE` (mức kê, 20 mm) và `LIFT` (độ nâng cạnh thấp, 12 mm) trong file `.sc`.
+
+Chưa in thử. Số 12 mm tính cho đầu cắm USB-C dài khoảng 22 mm, dày 6,5 mm; đầu cắm dài hơn thì tăng `LIFT`.
+
 ## Cảnh sứa biển (mặc định)
 
 `main/jellyfish.cpp` vẽ một con sứa phát quang trên nền đen, 60 khung/giây:
