@@ -27,8 +27,27 @@ static const Neon PALETTE[] = {
 constexpr int NPAL = sizeof(PALETTE) / sizeof(PALETTE[0]);
 
 constexpr float X_MIN = 14, X_MAX = W - 14;
-constexpr float Y_MIN = HUD_H + 14, Y_MAX = H - 26;
+constexpr float Y_MIN = HUD_H + 20, Y_MAX = H - 26;
 constexpr float PI_F  = 3.14159265f;
+
+// Cộng sáng (additive) vào một điểm ảnh RGB565 đã đảo byte: r, b thang 5 bit, g thang 6 bit
+static inline void addLight(uint16_t& px, int r5, int g6, int b5) {
+  const uint16_t c = __builtin_bswap16(px);
+  int r = (c >> 11) + r5, g = ((c >> 5) & 63) + g6, b = (c & 31) + b5;
+  if (r > 31) r = 31;
+  if (g > 63) g = 63;
+  if (b > 31) b = 31;
+  px = __builtin_bswap16((uint16_t)((r << 11) | (g << 5) | b));
+}
+
+// Cá ngựa: xương sống (x, y, bán kính), mặt quay về +x, y hướng xuống, đơn vị điểm ảnh ở size 1
+static const float SH_SPINE[][3] = {
+  {1.0f, -15.0f, 3.3f}, {-1.2f, -11.6f, 2.3f}, {-0.6f, -8.0f, 3.2f}, {1.0f, -4.0f, 4.3f},
+  {1.5f, 0.0f, 4.3f},   {0.5f, 4.0f, 3.4f},    {-1.0f, 7.6f, 2.6f},  {-2.2f, 10.8f, 2.0f},
+  {-2.6f, 13.8f, 1.6f}, {-1.6f, 16.4f, 1.4f},  {0.8f, 17.8f, 1.2f},  {3.2f, 17.0f, 1.1f},
+  {4.2f, 14.9f, 1.0f},  {3.2f, 13.2f, 0.9f},   {1.8f, 13.8f, 0.8f},  {1.9f, 15.0f, 0.7f},
+};
+constexpr int SH_N = sizeof(SH_SPINE) / sizeof(SH_SPINE[0]);
 
 // Hình dạng cá (toạ độ cục bộ, mũi cá ở +x, đơn vị = size)
 static const float BODY[][2] = {
@@ -40,20 +59,36 @@ constexpr int NBODY = sizeof(BODY) / sizeof(BODY[0]);
 // ------------------------------------------------------------ setup
 void Aquarium::begin() {
   // Nền gradient + scanline + quầng sáng chân trời
+  // Nước: xanh ngọc sáng gần mặt nước, tối và ngả tím dần xuống đáy
   for (int y = 0; y < H; ++y) {
     float r, g, b;
     if (y < FLOOR_Y) {
-      float t = (float)y / FLOOR_Y;
-      r = 30 * t;  g = 22 - 16 * t;  b = 42 + 12 * t;
+      float t = (float)(y - SURF_Y) / (FLOOR_Y - SURF_Y);
+      if (t < 0) t = 0;
+      float u = 1.0f - t;
+      r = 4 + 24 * t * t;  g = 8 + 62 * u * sqrtf(u);  b = 52 + 58 * u;
       int dh = FLOOR_Y - y;
       if (dh < 10) { float k = (10 - dh) / 10.0f; r += 70 * k * k; b += 40 * k * k; }
     } else {
       float t = (float)(y - FLOOR_Y) / (H - FLOOR_Y);
       r = 18 - 10 * t;  g = 0;  b = 30 - 14 * t;
     }
-    if (y % 3 == 0) { r *= 0.65f; g *= 0.65f; b *= 0.65f; }
+    if (y % 3 == 0) { r *= 0.82f; g *= 0.82f; b *= 0.82f; }
     bg_[y] = rgb(r, g, b);
+
+    // Tia nắng yếu dần theo độ sâu
+    float d = (float)(y - SURF_Y) / (FLOOR_Y - SURF_Y);
+    float f = (d < 0 || d > 1) ? 0 : (1.0f - d);
+    fall_[y] = (uint8_t)(255 * f * sqrtf(f));
   }
+  for (int i = 0; i < 256; ++i) sinT_[i] = (int8_t)lroundf(127 * sinf(i * (2 * PI_F / 256)));
+
+  // Sứa nhỏ và cá ngựa
+  jf_.x = frand(60, W - 60); jf_.y = frand(90, 140);
+  jf_.vx = jf_.vy = 0; jf_.phase = 0; jf_.wander = frand(0, 6.28f); jf_.rising = true;
+  sh_.x = frand(40, W - 40); sh_.y = frand(110, 160);
+  sh_.vx = sh_.vy = 0; sh_.tx = sh_.x; sh_.ty = sh_.y;
+  sh_.face = 1; sh_.phase = frand(0, 6.28f); sh_.retargetAt = 0;
 
   // Thành phố cyber chìm dưới đáy
   nBldg_ = 0;
@@ -225,8 +260,54 @@ void Aquarium::updateFish(int i, float dt, uint32_t now) {
   if ((esp_random() % 1000) < 3) spawnBubble(f.x + f.hx * f.size, f.y, frand(1, 2.2f));
 }
 
+// Sứa nhỏ: bơi lên bằng từng nhịp co chuông, tới gần mặt nước thì nghỉ và chìm dần
+void Aquarium::updateJelly(float dt) {
+  Jelly& j = jf_;
+  const float TOP = SURF_Y + 34, BOT = FLOOR_Y - 46;
+  if (j.y < TOP) j.rising = false; else if (j.y > BOT) j.rising = true;
+
+  float before = j.phase;
+  if (j.rising || before > 0.001f) j.phase += dt / 1.5f;      // nhịp đang co thì co cho hết
+  if (j.phase >= 1.0f) j.phase = j.rising ? j.phase - 1.0f : 0.0f;
+  if (j.phase > 0.001f && j.phase < 0.30f) j.vy -= 70 * dt;   // pha co: đẩy lên
+  j.vy += 7 * dt;                                             // chìm chậm
+  j.vy -= j.vy * 1.4f * dt;
+
+  j.wander += dt * 0.23f;
+  float wantVx = 7 * sinf(j.wander) + 3 * sinf(j.wander * 2.7f + 1.0f);
+  if (j.x < 28) wantVx = 8; else if (j.x > W - 28) wantVx = -8;
+  j.vx += (wantVx - j.vx) * dt * 0.8f;
+
+  j.x += j.vx * dt; j.y += j.vy * dt;
+  if (j.y < SURF_Y + 16) { j.y = SURF_Y + 16; if (j.vy < 0) j.vy = 0; }
+}
+
+// Cá ngựa: đứng thẳng, trôi rất chậm tới các điểm ngẫu nhiên ở nửa dưới bể
+void Aquarium::updateSeahorse(float dt, uint32_t now) {
+  Seahorse& s = sh_;
+  float dx = s.tx - s.x, dy = s.ty - s.y;
+  if (now >= s.retargetAt || dx * dx + dy * dy < 36) {
+    s.tx = frand(24, W - 24);
+    s.ty = frand(SURF_Y + 60, FLOOR_Y - 24);
+    s.retargetAt = now + (uint32_t)frand(5000, 11000);
+    dx = s.tx - s.x; dy = s.ty - s.y;
+  }
+  float d = sqrtf(dx * dx + dy * dy) + 1e-3f;
+  float want = d < 25 ? 9.0f * d / 25 : 9.0f;
+  s.vx += (dx / d * want - s.vx) * dt * 1.2f;
+  s.vy += (dy / d * want * 0.7f - s.vy) * dt * 1.2f;
+  s.x += s.vx * dt; s.y += s.vy * dt;
+
+  float wantFace = s.vx > 1.2f ? 1.0f : (s.vx < -1.2f ? -1.0f : (s.face >= 0 ? 1.0f : -1.0f));
+  s.face += (wantFace - s.face) * (dt * 5 > 1 ? 1 : dt * 5);
+  s.phase += dt;
+  if ((esp_random() % 1000) < 2) spawnBubble(s.x + s.face * 9, s.y - 14, frand(1, 1.6f));
+}
+
 void Aquarium::update(float dt, uint32_t now) {
   for (int i = 0; i < MAX_FISH; ++i) updateFish(i, dt, now);
+  updateJelly(dt);
+  updateSeahorse(dt, now);
 
   // Máy sủi bọt
   bubbleTimer_ -= dt;
@@ -239,7 +320,7 @@ void Aquarium::update(float dt, uint32_t now) {
     b.y += b.vy * dt;
     b.wob += dt * 4;
     b.x = b.x0 + sinf(b.wob) * (1 + b.r * 0.6f);
-    if (b.y < HUD_H + 3) b.alive = false;
+    if (b.y < SURF_Y + 2) b.alive = false;
   }
 
   for (int k = 0; k < MAX_FOOD; ++k) {
@@ -428,6 +509,262 @@ void Aquarium::drawFish(const Fish& f, uint32_t now) {
   g_.pixel(ex, ey, Gfx::BLACK);
 }
 
+// ------------------------------------------------------------ nước
+// sin tra bảng 256 bước (sinf của libm quá chậm để gọi hàng nghìn lần mỗi khung)
+#define FSIN(a) (sinT_[(int)((a) * 40.7437f) & 255] * (1.0f / 127.0f))
+#define FCOS(a) FSIN((a) + 1.5708f)
+// Tia nắng xiên từ mặt nước xuống, lay động chậm, cộng sáng lên nền
+void Aquarium::drawLightRays(float t) {
+  static uint8_t ray[W + 96];
+  for (int u = 0; u < W + 96; ++u) {
+    float a = FSIN(u * 0.045f + t * 0.35f + 100) + 0.6f * FSIN(u * 0.11f - t * 0.5f + 101.7f) +
+              0.8f * FSIN(u * 0.023f + t * 0.17f + 104.0f);
+    float v = (a - 0.45f) * 13.0f;
+    ray[u] = v < 0 ? 0 : (v > 24 ? 24 : (uint8_t)v);
+  }
+  const int slope = (int)((0.30f + 0.07f * sinf(t * 0.21f)) * 256);   // độ xiên của tia
+  uint16_t* fb = g_.buffer();
+  for (int y = SURF_Y; y < FLOOR_Y; ++y) {
+    const int f = fall_[y];
+    if (f < 12) break;
+    const uint8_t* rr = ray + 90 - (((y - SURF_Y) * slope) >> 8);
+    uint16_t* p = fb + y * W;
+    for (int x = 0; x < W; ++x) {
+      const int v = (rr[x] * f) >> 8;
+      if (v) addLight(p[x], v / 3, (v * 27) >> 4, v);
+    }
+  }
+}
+
+// Vân sáng (caustics) chạy trên sàn: mạng đường sáng do sóng mặt nước hội tụ ánh sáng
+void Aquarium::drawCaustics(float t) {
+  const int ta = (int)(t * 38), tb = (int)(t * 27), tc = (int)(t * 19);
+  uint16_t* fb = g_.buffer();
+  for (int y = FLOOR_Y + 1; y < H; ++y) {
+    const int fy = y - FLOOR_Y;
+    const int k = (256 * 14) / (fy + 5);            // phối cảnh: càng xa càng dày
+    const int zs = 2600 / (fy + 5);
+    const int gain = fy < 8 ? 96 + fy * 20 : 256;   // mờ dần về phía chân trời
+    uint16_t* p = fb + y * W;
+    for (int x = 0; x < W; x += 2) {
+      const int xs = ((x - W / 2) * k) >> 8;
+      int c = sinT_[(xs * 3 + zs * 2 + ta) & 255] + sinT_[(xs * 2 - zs * 3 - tb) & 255] +
+              sinT_[(xs + zs * 5 + tc) & 255];
+      if (c < 0) c = -c;
+      int v = 22 - (c >> 2);
+      if (v <= 0) continue;
+      v = (v * gain) >> 8;
+      const int r5 = v / 3, g6 = (v * 27) >> 4;
+      addLight(p[x], r5, g6, v);
+      addLight(p[x + 1], r5, g6, v);
+    }
+  }
+}
+
+// Khúc xạ: mỗi hàng lệch ngang vài điểm ảnh theo sóng, cả cảnh lung linh như nhìn qua nước
+void Aquarium::applyRefraction(float t) {
+  uint16_t* fb = g_.buffer();
+  for (int y = SURF_Y + 5; y < H; ++y) {
+    float d = (y - SURF_Y) * (1.0f / 40);
+    float amp = d < 1 ? d : 1;                       // sát mặt nước thì lệch ít
+    float f = amp * (1.4f * FSIN(y * 0.15f + t * 2.3f + 100) + 0.8f * FSIN(y * 0.062f - t * 1.4f + 100));
+    int sh = (int)(f + (f < 0 ? -0.5f : 0.5f));
+    if (!sh) continue;
+    uint16_t* row = fb + y * W;
+    if (sh > 0) {
+      for (int x = W - 1; x >= sh; --x) row[x] = row[x - sh];
+      for (int x = 0; x < sh; ++x) row[x] = row[sh];
+    } else {
+      sh = -sh;
+      for (int x = 0; x < W - sh; ++x) row[x] = row[x + sh];
+      for (int x = W - sh; x < W; ++x) row[x] = row[W - sh - 1];
+    }
+  }
+}
+
+// Mặt nước gợn sóng: phía trên là không khí tối, đường sóng sáng, bên dưới có dải sáng mờ dần
+void Aquarium::drawSurface(float t) {
+  const uint16_t air = rgb(1, 5, 14), crest = rgb(215, 255, 255), under = rgb(70, 200, 235);
+  uint16_t* fb = g_.buffer();
+  for (int x = 0; x < W; ++x) {
+    float w = 1.7f * FSIN(x * 0.085f + t * 1.9f) + 1.1f * FSIN(x * 0.21f - t * 2.7f + 200) +
+              0.6f * FSIN(x * 0.47f + t * 4.1f);
+    int ys = SURF_Y + (int)floorf(w + 0.5f);
+    for (int y = HUD_H + 2; y < ys; ++y) fb[y * W + x] = air;
+    // Sóng dốc về phía nắng thì loé sáng hơn
+    float slope = 0.1445f * FCOS(x * 0.085f + t * 1.9f) + 0.231f * FCOS(x * 0.21f - t * 2.7f + 200);
+    fb[ys * W + x] = slope > 0.12f ? Gfx::WHITE : crest;
+    fb[(ys + 1) * W + x] = under;
+    for (int k = 0; k < 7; ++k) {
+      int v = 13 - k * 2;
+      addLight(fb[(ys + 2 + k) * W + x], v / 3, (v * 27) >> 4, v);
+    }
+  }
+}
+
+// ------------------------------------------------------------ sứa nhỏ
+void Aquarium::drawJelly(float t) {
+  const Jelly& j = jf_;
+  const uint16_t col = rgb(205, 120, 255), dark = rgb(46, 18, 78), glow = rgb(96, 52, 140);
+  const uint16_t tenA = rgb(110, 225, 255), tenB = rgb(40, 110, 150), arm = rgb(255, 170, 235);
+
+  // Độ co của chuông: co nhanh, thả chậm
+  float c = 0;
+  if (j.phase > 0.001f) c = j.phase < 0.30f ? sinf(j.phase / 0.30f * PI_F * 0.5f)
+                                            : 0.5f + 0.5f * cosf((j.phase - 0.30f) / 0.70f * PI_F);
+  const float R = 9.0f, rx = R * (1.0f - 0.24f * c), ry = R * 0.78f * (1.0f + 0.22f * c);
+  const float cx = j.x, cy = j.y, tilt = j.vx * 0.012f;
+
+  constexpr int NB = 11;
+  int bx[NB], by[NB], ox[NB], oy[NB];
+  for (int i = 0; i < NB; ++i) {
+    float a = PI_F + PI_F * i / (NB - 1);
+    float lx = cosf(a), ly = sinf(a);
+    float X = lx * rx, Y = ly * ry + lx * rx * tilt;
+    bx[i] = (int)lroundf(cx + X);          by[i] = (int)lroundf(cy + Y);
+    ox[i] = (int)lroundf(cx + X * 1.22f);  oy[i] = (int)lroundf(cy + Y * 1.22f + 1);
+  }
+
+  // Xúc tu (vẽ trước, nằm sau chuông)
+  for (int k = 0; k < 6; ++k) {
+    float u = (k - 2.5f) / 2.5f;
+    float px = cx + u * rx * 0.82f, py = cy + u * rx * tilt + 1;
+    const float seg = (2.6f + 0.5f * (k & 1)) * (1.0f - 0.18f * c);
+    for (int s = 1; s <= 8; ++s) {
+      float nx = cx + u * rx * (0.82f - 0.05f * s * c) +
+                 sinf(t * 2.6f - s * 0.75f + k * 1.9f) * (0.5f + s * 0.42f) - j.vx * 0.22f * s;
+      float ny = cy + 1 + s * seg - j.vy * 0.10f * s;
+      g_.line((int)lroundf(px), (int)lroundf(py), (int)lroundf(nx), (int)lroundf(ny), s <= 4 ? tenA : tenB);
+      px = nx; py = ny;
+    }
+  }
+  // Tay miệng: hai dải ngắn, dày hơn, ở giữa
+  for (int k = 0; k < 2; ++k) {
+    float px = cx + (k ? 2.0f : -2.0f), py = cy + 1;
+    for (int s = 1; s <= 5; ++s) {
+      float nx = cx + (k ? 2.0f : -2.0f) + sinf(t * 2.0f - s * 0.9f + k * 2.4f) * (0.6f + s * 0.5f) - j.vx * 0.15f * s;
+      float ny = cy + 1 + s * 2.3f * (1.0f - 0.15f * c);
+      g_.wideLine(px, py, nx, ny, s < 3 ? 1.0f : 0.6f, arm);
+      px = nx; py = ny;
+    }
+  }
+
+  // Chuông: quầng sáng, thân tối, viền neon
+  for (int i = 0; i + 1 < NB; ++i) g_.line(ox[i], oy[i], ox[i + 1], oy[i + 1], glow);
+  const int mx = (int)lroundf(cx), my = (int)lroundf(cy);
+  for (int i = 0; i + 1 < NB; ++i) g_.fillTriangle(mx, my, bx[i], by[i], bx[i + 1], by[i + 1], dark);
+  for (int i = 0; i + 1 < NB; ++i) g_.line(bx[i], by[i], bx[i + 1], by[i + 1], col);
+  g_.line(bx[0], by[0], bx[NB - 1], by[NB - 1], col);
+  // Gân trong chuông và vòng sáng ở đỉnh
+  for (int i = 2; i < NB - 1; i += 2)
+    g_.line(mx, (int)lroundf(cy - ry * 0.25f), (bx[i] + mx) / 2, (by[i] + my) / 2, glow);
+  for (int i = 3; i + 1 < NB - 3; ++i)
+    g_.line((bx[i] * 3 + mx * 2) / 5, (by[i] * 3 + my * 2) / 5 + 1,
+            (bx[i + 1] * 3 + mx * 2) / 5, (by[i + 1] * 3 + my * 2) / 5 + 1, col);
+  if (c > 0.6f) g_.pixel(mx, (int)lroundf(cy - ry * 0.55f), Gfx::WHITE);
+}
+
+// ------------------------------------------------------------ cá ngựa
+void Aquarium::drawSeahorse(float t) {
+  const Seahorse& s = sh_;
+  const uint16_t col = rgb(255, 190, 40), dark = rgb(70, 44, 6), glow = rgb(150, 105, 20);
+  const float size = 1.15f;
+  const float face = s.face;                                   // -1..1, đi qua 0 khi quay đầu
+  const float lean = s.vx * 0.018f + 0.05f * sinf(s.phase * 1.3f);
+  const float cl = cosf(lean), sl = sinf(lean);
+  const float ox = s.x, oy = s.y + 1.6f * sinf(s.phase * 1.7f);   // nhấp nhô tại chỗ
+
+  auto P = [&](float lx, float ly, float& X, float& Y) {
+    lx *= size; ly *= size;
+    float rxl = lx * cl - ly * sl, ryl = lx * sl + ly * cl;      // nghiêng người theo hướng bơi
+    X = ox + rxl * face; Y = oy + ryl;
+  };
+  // Đĩa tròn bán kính lẻ (tính theo 1/4 điểm ảnh), tô từng hàng
+  auto disc = [&](float cxf, float cyf, float r, uint16_t c) {
+    const int cx4 = (int)(cxf * 4 + 1024.5f) - 1024, cy4 = (int)(cyf * 4 + 1024.5f) - 1024;
+    const int r4 = (int)(r * 4 + 0.5f), r2 = r4 * r4;
+    const int y0 = (cy4 - r4 + 3) >> 2, y1 = (cy4 + r4) >> 2;
+    for (int y = y0; y <= y1; ++y) {
+      const int dy = y * 4 - cy4, rem = r2 - dy * dy;
+      if (rem < 0) continue;
+      int hw = 0;
+      while ((hw + 1) * (hw + 1) <= rem) ++hw;
+      const int xa = (cx4 - hw + 3) >> 2, xb = (cx4 + hw) >> 2;
+      if (xb >= xa) g_.hline(xa, y, xb - xa + 1, c);
+    }
+  };
+
+  // Xương sống; đuôi đung đưa nhẹ
+  float px[SH_N], py[SH_N], pr[SH_N];
+  for (int i = 0; i < SH_N; ++i) {
+    float lx = SH_SPINE[i][0], ly = SH_SPINE[i][1];
+    if (i >= 7) lx += sinf(s.phase * 1.6f) * 0.14f * (i - 6);
+    P(lx, ly, px[i], py[i]);
+    pr[i] = SH_SPINE[i][2] * size;
+  }
+  float s0x, s0y, s1x, s1y;                                     // mõm dài
+  P(3.2f, -14.6f, s0x, s0y); P(8.8f, -12.4f, s1x, s1y);
+
+  auto stamp = [&](float grow, uint16_t c) {
+    for (int i = 0; i + 1 < SH_N; ++i) {
+      float ddx = px[i + 1] - px[i], ddy = py[i + 1] - py[i];
+      int n = (int)((fabsf(ddx) > fabsf(ddy) ? fabsf(ddx) : fabsf(ddy)) * 0.7f) + 1;
+      for (int k = 0; k <= n; ++k) {
+        float u = (float)k / n;
+        disc(px[i] + ddx * u, py[i] + ddy * u, pr[i] + (pr[i + 1] - pr[i]) * u + grow, c);
+      }
+    }
+    for (int k = 0; k <= 5; ++k) {
+      float u = k / 5.0f;
+      disc(s0x + (s1x - s0x) * u, s0y + (s1y - s0y) * u, (1.35f - 0.5f * u) * size + grow, c);
+    }
+  };
+
+  // Vây lưng xoè sau lưng, rung nhanh
+  for (int k = 0; k < 5; ++k) {
+    float a = PI_F + (k - 2) * 0.28f + sinf(t * 22 + k) * 0.13f;
+    float bxl = -3.2f, byl = -3.0f + (k - 2) * 1.5f;
+    float ax, ay, ex, ey;
+    P(bxl, byl, ax, ay);
+    P(bxl + cosf(a) * 4.6f, byl + sinf(a) * 4.6f - 0.4f * (k - 2), ex, ey);
+    g_.line((int)lroundf(ax), (int)lroundf(ay), (int)lroundf(ex), (int)lroundf(ey), k == 2 ? col : glow);
+  }
+  // Mào trên đầu
+  static const float CROWN[3][2] = {{-1.9f, 3.0f}, {-1.45f, 3.7f}, {-1.0f, 2.8f}};
+  for (const auto& cr : CROWN) {
+    float ax, ay, ex, ey;
+    P(0.4f, -17.6f, ax, ay);
+    P(0.4f + cosf(cr[0]) * cr[1], -17.6f + sinf(cr[0]) * cr[1], ex, ey);
+    g_.line((int)lroundf(ax), (int)lroundf(ay), (int)lroundf(ex), (int)lroundf(ey), col);
+  }
+
+  stamp(1.0f, col);     // viền neon
+  stamp(0.0f, dark);    // thân tối
+
+  // Các đốt thân: vạch ngang từ sống lưng ra bụng
+  for (int i = 2; i <= 9; ++i) {
+    float tx = px[i + 1] - px[i - 1], ty = py[i + 1] - py[i - 1];
+    float l = sqrtf(tx * tx + ty * ty) + 1e-3f;
+    float nx = -ty / l, ny = tx / l;
+    if (nx * face < 0) { nx = -nx; ny = -ny; }                    // luôn chỉ về phía bụng
+    g_.line((int)lroundf(px[i] - nx * pr[i] * 0.5f), (int)lroundf(py[i] - ny * pr[i] * 0.5f),
+            (int)lroundf(px[i] + nx * pr[i] * 0.85f), (int)lroundf(py[i] + ny * pr[i] * 0.85f), glow);
+  }
+  // Vây ngực nhỏ sau gáy
+  for (int k = 0; k < 3; ++k) {
+    float a = PI_F * 0.9f + k * 0.35f + sinf(t * 25 + k) * 0.16f;
+    float ax, ay, ex, ey;
+    P(-1.6f, -10.6f, ax, ay);
+    P(-1.6f + cosf(a) * 2.8f, -10.6f + sinf(a) * 2.8f, ex, ey);
+    g_.line((int)lroundf(ax), (int)lroundf(ay), (int)lroundf(ex), (int)lroundf(ey), col);
+  }
+  // Mắt
+  float ex, ey;
+  P(2.0f, -15.6f, ex, ey);
+  disc(ex, ey, 1.3f, Gfx::WHITE);
+  g_.pixel((int)lroundf(ex), (int)lroundf(ey), Gfx::BLACK);
+}
+
 void Aquarium::drawHud(uint32_t now) {
   const uint16_t cyan = rgb(0, 255, 230), mag = rgb(255, 60, 220), dim = rgb(0, 90, 100);
   const uint16_t yel = rgb(255, 230, 0);
@@ -458,11 +795,11 @@ void Aquarium::drawHud(uint32_t now) {
   g_.text(buf, W - 4, H - 2, mag, Gfx::BR);
 
   // Góc khung HUD
-  const int t = HUD_H + 4, L = 10;
+  const int t = SURF_Y + 8, L = 10;
   g_.hline(2, t, L, dim);         g_.vline(2, t, L, dim);
   g_.hline(W - 2 - L, t, L, dim); g_.vline(W - 3, t, L, dim);
 
-  if (now - fedAt_ < 1600 && ((now / 150) & 1)) g_.text(">> FEEDING <<", W / 2, HUD_H + 6, yel, Gfx::TC);
+  if (now - fedAt_ < 1600 && ((now / 150) & 1)) g_.text(">> FEEDING <<", W / 2, SURF_Y + 10, yel, Gfx::TC);
 }
 
 void Aquarium::applyGlitch(uint32_t now) {
@@ -491,8 +828,10 @@ void Aquarium::draw(uint32_t now) {
   const float t = now * 0.001f;
 
   drawBackground(now);
+  drawLightRays(t);
   drawSkyline(now);
   drawFloor(now);
+  drawCaustics(t);
 
   for (const auto& p : pl_) {
     uint8_t tw = (uint8_t)(hash32(p.seed + now / 90) & 0xFF);
@@ -509,6 +848,9 @@ void Aquarium::draw(uint32_t now) {
     g_.pixel((int)f.x, (int)f.y, foodHi);
   }
 
+  drawSeahorse(t);
+  drawJelly(t);
+
   // Vẽ cá nhỏ trước, cá lớn (index 0) sau cùng
   for (int i = MAX_FISH - 1; i >= 0; --i) drawFish(fish_[i], now);
 
@@ -518,6 +860,9 @@ void Aquarium::draw(uint32_t now) {
     g_.circle((int)b.x, (int)b.y, (int)(b.r + 0.5f), bubC);
     g_.pixel((int)b.x - 1, (int)b.y - 1, Gfx::WHITE);
   }
+
+  applyRefraction(t);
+  drawSurface(t);
 
   if (hud_) drawHud(now);
   applyGlitch(now);

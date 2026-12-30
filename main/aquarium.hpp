@@ -9,6 +9,7 @@ constexpr int W = LCD_H_RES;
 constexpr int H = LCD_V_RES;
 constexpr int HUD_H   = 16;    // thanh trạng thái phía trên
 constexpr int FLOOR_Y = 196;   // đường chân trời của sàn lưới neon
+constexpr int SURF_Y  = HUD_H + 7;   // mực nước (mặt nước gợn sóng quanh hàng này)
 
 constexpr int MAX_FISH     = 7;
 constexpr int MAX_BUBBLES  = 40;
@@ -33,6 +34,8 @@ struct Plankton { float x, y, vx, vy; uint8_t seed; };
 struct Rain     { float x, y, vy; uint8_t len; };
 struct Weed     { int16_t x; uint8_t segs; float h, phase; uint16_t col, dark; };
 struct Bldg     { int16_t x, w, h; uint16_t seed; };
+struct Jelly    { float x, y, vx, vy, phase, wander; bool rising; };
+struct Seahorse { float x, y, vx, vy, tx, ty, face, phase; uint32_t retargetAt; };
 
 class Aquarium {
 public:
@@ -51,12 +54,20 @@ private:
   void updateFish(int i, float dt, uint32_t now);
   int  nearestFood(float x, float y) const;
   void spawnBubble(float x, float y, float r);
+  void updateJelly(float dt);
+  void updateSeahorse(float dt, uint32_t now);
 
   void drawBackground(uint32_t now);
   void drawSkyline(uint32_t now);
   void drawFloor(uint32_t now);
   void drawWeed(const Weed& w, float t);
   void drawFish(const Fish& f, uint32_t now);
+  void drawLightRays(float t);
+  void drawCaustics(float t);
+  void drawJelly(float t);
+  void drawSeahorse(float t);
+  void applyRefraction(float t);
+  void drawSurface(float t);
   void drawHud(uint32_t now);
   void applyGlitch(uint32_t now);
 
@@ -70,6 +81,10 @@ private:
   Rain     rain_[MAX_RAIN];
   Weed     weed_[MAX_WEEDS];
   Bldg     bldg_[MAX_BLDG];
+  Jelly    jf_;
+  Seahorse sh_;
+  int8_t   sinT_[256];
+  uint8_t  fall_[H];
   int      nBldg_ = 0;
 
   float    bubbleTimer_ = 0;
