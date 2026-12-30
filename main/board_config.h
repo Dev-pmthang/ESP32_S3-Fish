@@ -34,7 +34,7 @@
   #define PIN_TFT_DC      6
   #define PIN_TFT_RST     5
   #define PIN_TFT_BL     15
-  #define TFT_ROTATION    0      // 0..3
+  #define TFT_ROTATION    2      // 0..3; kit cũ cũng đặt xoay 180 độ
 #endif
 
 #define PIN_BTN_FEED    0

@@ -7,10 +7,12 @@ Viết thuần ESP-IDF (không dùng Arduino), dùng driver `esp_lcd` có sẵn 
 - 7 con cá neon dạng wireframe: bơi theo steering, uốn thân/vẫy đuôi, có "xung dữ liệu" chạy dọc thân
 - Cá đuổi theo và ăn mồi; tự cho ăn mỗi 90 giây
 - Một con sứa nhỏ bơi lên bằng từng nhịp co chuông rồi thả mình chìm dần, và một con cá ngựa đứng thẳng trôi chậm, vây lưng rung, tự quay đầu theo hướng bơi
-- Hiệu ứng nước: mặt nước gợn sóng ở phía trên, tia nắng xiên lay động, vân sáng chạy trên sàn, cả cảnh lung linh do khúc xạ, nước xanh ngọc gần mặt và tối dần xuống đáy
-- Thành phố cyber chìm với cửa sổ nhấp nháy, sàn lưới neon kiểu synthwave
-- Mưa dữ liệu, sinh vật phù du, rong biển đung đưa, máy sủi bọt
-- HUD: nhiệt độ (giả lập), FPS, số cá/mồi, thời gian chạy; hiệu ứng glitch ngẫu nhiên
+- Hiệu ứng nước: mặt nước gợn sóng sát mép trên, tia nắng xiên lay động, vân sáng chạy trên đáy cát, cả cảnh lung linh do khúc xạ, nước xanh ngọc gần mặt và tối dần xuống đáy
+- Sinh vật phù du bốn loại trôi theo dòng nước: đốm sáng lấp lánh, giáp xác chân chèo bơi giật từng nhịp, tảo silic tròn, trùng tia thở sáng
+- Đáy cát nhấp nhô có san hô cành (đỏ và tím, đầu nhánh lấp lánh), san hô não, cụm san hô ống có xúc tu vẫy, hai con sao biển và hai con ốc bò chậm
+- Rong biển ba kiểu đung đưa theo dòng nước: tảo bẹ lá dải có gân giữa, bụi cỏ biển lá mảnh, tảo đỏ có nhánh con mọc so le
+- Bong bóng do cá nhả
+- Bể cá không hiện thông số nào; nền cyber cũ (thành phố chìm, sàn lưới neon, mưa dữ liệu, máy sủi bọt, HUD, glitch) đã bỏ, còn trong các bản firmware từ `zodiac-v1` trở về trước
 - Màn hình khởi động gõ chữ kiểu terminal và thanh tiến trình
 
 ## Nối dây (sửa trong `main/board_config.h`)
@@ -26,7 +28,7 @@ Viết thuần ESP-IDF (không dùng Arduino), dùng driver `esp_lcd` có sẵn 
 | CS         | GPIO9    |
 | BLK        | GPIO10   |
 
-Nút **BOOT (GPIO0)**: nhấn ngắn để cho ăn, giữ hơn 0.8 s để bật/tắt HUD.
+Nút **BOOT (GPIO0)**: nhấn ngắn để cho ăn, giữ hơn 0,8 giây để đổi sang cảnh kế tiếp.
 
 ## Build & nạp
 
@@ -103,7 +105,7 @@ Cũng chưa kiểm chứng trên linh kiện thật; các số cần đo lại g
 
 Chưa in thử. Số 12 mm tính cho đầu cắm USB-C dài khoảng 22 mm, dày 6,5 mm; đầu cắm dài hơn thì tăng `LIFT`.
 
-## Cảnh sứa biển (mặc định)
+## Cảnh sứa biển
 
 `main/jellyfish.cpp` vẽ một con sứa phát quang trên nền đen, 60 khung/giây:
 

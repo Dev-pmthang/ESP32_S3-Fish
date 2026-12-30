@@ -6,3 +6,4 @@ __pycache__/
 sdkconfig
 enclosure/out/
 backup/
+build_kit/

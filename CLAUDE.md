@@ -2,6 +2,8 @@
 
 Mô tả đầy đủ ở `README.md`. File này ghi các lệnh hay dùng.
 
+**Bắt đầu phiên mới thì đọc `TODO.md` trước**: trạng thái hiện tại, việc đang dở, bản đồ mã cảnh bể cá. Làm xong việc nào thì cập nhật file đó.
+
 ## "Nạp S3 mini"
 
 Khi người dùng nói "nạp S3 mini" (hoặc "flash S3 mini"), chạy:
@@ -28,9 +30,18 @@ Board S3 mini là ESP32-S3 Super Mini, đi dây màn hình ST7789:
 
 Nút là BOOT (GPIO0). Màn hình xoay 180° (`TFT_ROTATION 2`) vì board gắn trong vỏ hộp.
 
+## Hai board, đừng nạp nhầm
+
+Có hai board, cả hai đều hiện là cổng USB VID 303A nên **không phân biệt được bằng cổng COM**:
+
+- **S3 mini** (ESP32-S3 Super Mini, dây mới ở bảng trên): build mặc định, thư mục `build/`.
+- **Kit cũ** (dây ban đầu: RST 5, DC 6, CS 7, BL 15): build riêng bằng `idf.py -B build_kit -DBOARD_S3_MINI=0 build`, nạp bằng `idf.py -B build_kit -p COMx flash`.
+
+Nạp bản của board này vào board kia thì màn hình tối. Trước khi nạp, nếu người dùng chưa nói rõ thì hỏi board đang cắm là board nào. Cả hai đều xoay màn hình 180°.
+
 ## Build từ mã nguồn
 
-Cấu hình board nằm ở `main/board_config.h`: `BOARD_S3_MINI 1` (mặc định) là S3 mini, `0` là board cũ với dây ban đầu (RST 5, DC 6, CS 7, BL 15, không xoay). `SCENE_DEFAULT` chọn cảnh khởi động.
+Cấu hình board nằm ở `main/board_config.h`: `BOARD_S3_MINI 1` (mặc định) là S3 mini, `0` là board cũ với dây ban đầu (RST 5, DC 6, CS 7, BL 15, cũng xoay 180°). `SCENE_DEFAULT` chọn cảnh khởi động.
 
 Trong PowerShell thường (không phải cửa sổ ESP-IDF), `C:\Espressif\Initialize-Idf.ps1` không chạy được; dùng:
 

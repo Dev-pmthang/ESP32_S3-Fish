@@ -162,7 +162,6 @@ static void render_task(void*) {
 
     ++frames;
     if (now - fpsT >= 1000) {
-      s_tank.setFps(frames * 1000.0f / (now - fpsT));
       frames = 0;
       fpsT = now;
     }
