@@ -6,6 +6,8 @@ Viết thuần ESP-IDF (không dùng Arduino), dùng driver `esp_lcd` có sẵn 
 ## Tính năng
 - 7 con cá neon dạng wireframe: bơi theo steering, uốn thân/vẫy đuôi, có "xung dữ liệu" chạy dọc thân
 - Cá đuổi theo và ăn mồi; tự cho ăn mỗi 90 giây
+- Một con sứa nhỏ bơi lên bằng từng nhịp co chuông rồi thả mình chìm dần, và một con cá ngựa đứng thẳng trôi chậm, vây lưng rung, tự quay đầu theo hướng bơi
+- Hiệu ứng nước: mặt nước gợn sóng ở phía trên, tia nắng xiên lay động, vân sáng chạy trên sàn, cả cảnh lung linh do khúc xạ, nước xanh ngọc gần mặt và tối dần xuống đáy
 - Thành phố cyber chìm với cửa sổ nhấp nháy, sàn lưới neon kiểu synthwave
 - Mưa dữ liệu, sinh vật phù du, rong biển đung đưa, máy sủi bọt
 - HUD: nhiệt độ (giả lập), FPS, số cá/mồi, thời gian chạy; hiệu ứng glitch ngẫu nhiên
@@ -13,16 +15,16 @@ Viết thuần ESP-IDF (không dùng Arduino), dùng driver `esp_lcd` có sẵn 
 
 ## Nối dây (sửa trong `main/board_config.h`)
 
-| ST7789     | ESP32-S3 |
+| ST7789     | ESP32-S3 Super Mini |
 |------------|----------|
 | GND        | GND      |
 | VCC        | 3V3      |
 | SCL/SCK    | GPIO12   |
 | SDA/MOSI   | GPIO11   |
-| RES        | GPIO5    |
-| DC         | GPIO6    |
-| CS         | GPIO7    |
-| BLK        | GPIO15   |
+| RES        | GPIO13   |
+| DC         | GPIO8    |
+| CS         | GPIO9    |
+| BLK        | GPIO10   |
 
 Nút **BOOT (GPIO0)**: nhấn ngắn để cho ăn, giữ hơn 0.8 s để bật/tắt HUD.
 
@@ -129,8 +131,17 @@ python -m esptool --chip esp32s3 -p COM28 -b 460800 write_flash 0x0 firmware/<t�
 | `jellyfish-v2` | Như `jellyfish-v1`, tay miệng ở giữa thân uốn lượn, xoắn và xoè/khép theo nhịp co |
 | `solar-v1` | Hệ mặt trời: Mặt Trời + 8 hành tinh quay 3D, vành đai Sao Thổ, Mặt Trăng, tiểu hành tinh, sao chổi; 60 khung/giây. Bốn cảnh trong một bản (giữ nút BOOT để đổi vòng: bể cá → sứa → cá đuối manta → hệ mặt trời; nhấn ngắn ở hệ mặt trời để tua nhanh) |
 | `zodiac-v1` | 12 cung hoàng đạo kiểu đèn neon: linh vật huy hiệu tự vẽ, tên cung chữ hoa kiểu La Mã, ký hiệu và ngày tháng, chòm sao lấp lánh. Năm cảnh trong một bản (giữ nút BOOT để đổi vòng). Chi tiết ở mục "Ghi chú bản zodiac-v1" bên dưới |
+| `s3mini-v1` | Bản cho **ESP32-S3 Super Mini** với dây mới (RST 13, DC 8, CS 9, BL 10), màn hình xoay 180°. Năm cảnh như `zodiac-v1`, khởi động vào bể cá; bể cá có thêm hiệu ứng nước, sứa nhỏ và cá ngựa; Cự Giải và Xử Nữ đã vẽ lại. Nạp bằng `tools\flash_s3mini.ps1` |
 
-Cấu hình chân trong `main/board_config.h` nằm sẵn trong file `.bin`; đổi dây nối thì phải build lại từ tag tương ứng.
+Cấu hình chân trong `main/board_config.h` nằm sẵn trong file `.bin`; đổi dây nối thì phải build lại từ tag tương ứng. Các bản trước `s3mini-v1` dùng dây ban đầu (RST 5, DC 6, CS 7, BL 15).
+
+### Nạp cho ESP32-S3 Super Mini
+
+```
+powershell -ExecutionPolicy Bypass -File tools\flash_s3mini.ps1
+```
+
+Script tự tìm cổng COM của board (thêm `-Port COMx` nếu có nhiều board) và nạp `firmware/s3mini-v1.bin`. Cần `pip install esptool` hoặc ESP-IDF cài ở `C:\Espressif`. Trong `main/board_config.h`, `BOARD_S3_MINI 1` (mặc định) chọn bộ chân này, `0` chọn dây ban đầu.
 
 ## Ghi chú bản zodiac-v1
 
